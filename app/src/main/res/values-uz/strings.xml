@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- O'zbekcha alohida values-uz da (2026-12-21 telefon sinovi): Android 7+ asosiy til uchun mos papka
+         bo'lmasa standart values'ga emas, ro'yxatdagi keyingi tilga (masalan ruscha) o'tadi. Standart values — inglizcha. -->
+    <string name="app_name">Ovoz ⇄ Matn</string>
+    <string name="mic_start">🎤 Gapirish</string>
+    <string name="mic_stop">⏹ To\'xtatish</string>
+    <string name="copy">Nusxalash</string>
+    <string name="copied">Nusxalandi</string>
+    <string name="result_hint">Tanilgan matn shu yerda chiqadi</string>
+    <string name="status_idle">Tayyor (dvigatel: %1$s). Ovoz telefondan chiqmaydi.</string>
+    <string name="status_listening">Tinglayapman… tugatish uchun qayta bosing</string>
+    <string name="status_recognizing">Tanilmoqda…</string>
+    <string name="status_done">Dvigatel: %1$s · audio %2$.1f s · tanish %3$d ms</string>
+    <string name="status_failed">Tanib bo\'lmadi</string>
+    <string name="status_mic_error">Mikrofonni ochib bo\'lmadi</string>
+    <string name="status_no_permission">Mikrofon ruxsati berilmadi</string>
+    <string name="perm_transcribe_label">Ovozni matnga o\'girish (Kabutar)</string>
+    <string name="perm_transcribe_desc">Bir xil kalit bilan imzolangan ilovaga audio faylni shu telefonda matnga o\'girishga ruxsat beradi.</string>
+    <string name="model_button">Til modeli</string>
+    <string name="model_title">Qaysi tilda gapirasiz? Model bir marta yuklanadi</string>
+    <string name="model_item">%1$s (~%2$d MB)</string>
+    <string name="model_uz">O\'zbekcha</string>
+    <string name="model_en_ru">Ruscha / inglizcha</string>
+    <string name="model_from_file">Fayldan o\'rnatish (sinov)</string>
+    <string name="model_later">Keyinroq</string>
+    <string name="model_downloading">Model yuklanmoqda… %1$d%%</string>
+    <string name="model_importing">Fayl tekshirilmoqda…</string>
+    <string name="model_failed">Model o\'rnatilmadi: %1$s</string>
+    <string name="model_failed_generic">Fayl tanlab bo\'lmadi</string>
+    <string name="status_empty">Nutq topilmadi (audio %1$.1f s, eng baland nuqta %2$.0f dB). Mikrofonga yaqinroq va balandroq gapiring.</string>
+    <!-- Jonli rejim -->
+    <string name="live_hint">Gapiring — matn shu yerga, kursor turgan joyga yozilib boradi. Xatoni klaviatura bilan tuzating yoki kursorni o\'sha joyga qo\'yib (yoki so\'zni belgilab) qayta ayting.</string>
+    <string name="clear">Tozalash</string>
+    <string name="settings">Sozlamalar</string>
+    <string name="status_live">Tinglayapman · %1$s. To\'xtatish uchun tugmani bosing</string>
+    <string name="status_live_auto">Tinglayapman · %1$s · til har pauzada aniqlanadi</string>
+    <string name="status_ready">Tayyor · %1$s. Ovoz telefondan chiqmaydi.</string>
+    <string name="status_no_model">Avval til modelini o\'rnating: Sozlamalar → Til modellari</string>
+    <string name="status_engine_failed">Model ishga tushmadi: %1$s</string>
+    <string name="status_limit">15 daqiqa chegarasi — yozish to\'xtadi</string>
+    <string name="status_lid_missing">Til avtomatik aniqlanmaydi: til aniqlash modeli yo\'q (Sozlamalar → Til modellari → paketni qayta yuklash)</string>
+    <string name="pack_missing">%1$s aniqlandi, lekin uning modeli o\'rnatilmagan: Sozlamalar → Til modellari</string>
+    <string name="lang_uz">O\'zbekcha</string>
+    <string name="lang_ru">Ruscha</string>
+    <string name="lang_en">Inglizcha</string>
+    <string name="settings_models">Til modellari</string>
+    <string name="settings_script">O\'zbek yozuvi: %1$s</string>
+    <string name="settings_mic">Mikrofon: %1$s</string>
+    <string name="script_latn">Lotin (oʻ, gʻ, sh, ch)</string>
+    <string name="script_cyrl">Kirill</string>
+    <string name="script_mixed">Aralash (sinov)</string>
+    <string name="script_latn2027">Yangi lotin (2027: ö, ğ, ş, ç)</string>
+    <string name="settings_ui_lang">Ilova tili: %1$s</string>
+    <string name="ui_lang_system">Telefon tili</string>
+    <string name="ui_lang_uz">O\'zbekcha</string>
+    <string name="ui_lang_ru">Русский</string>
+    <string name="ui_lang_en">English</string>
+    <string name="mic_voice">Standart (ovozni tanish)</string>
+    <string name="mic_raw">MIC (ba\'zi telefonlarda balandroq)</string>
+    <string name="pack_installed">%1$s — o\'rnatilgan (o\'chirish)</string>
+    <string name="pack_download">%1$s — yuklash (~%2$d MB)</string>
+    <string name="delete_confirm">%1$s modeli o\'chirilsinmi?</string>
+    <string name="delete">O\'chirish</string>
+    <string name="cancel">Bekor qilish</string>
+</resources>

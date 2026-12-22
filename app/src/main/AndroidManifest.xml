@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Ekrandagi mikrofon tugmasi uchun (faqat ilova ochiq turganda, fon yozuvi yo'q). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- FAQAT model faylini bir marta yuklash uchun (ModelManager). Ovoz va matn hech qachon yuborilmaydi. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Kabutar servisiga ulanish ruxsati: faqat SHU ilova bilan bir xil kalit bilan imzolangan ilovaga beriladi. -->
+    <permission
+        android:name="uz.oqkabutar.speech.permission.TRANSCRIBE"
+        android:description="@string/perm_transcribe_desc"
+        android:label="@string/perm_transcribe_label"
+        android:protectionLevel="signature" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Kabutar uchun ovoz -> matn (AIDL ISpeechService). Ulanish faqat TRANSCRIBE ruxsati bilan. -->
+        <service
+            android:name=".service.SpeechService"
+            android:exported="true"
+            android:permission="uz.oqkabutar.speech.permission.TRANSCRIBE">
+            <intent-filter>
+                <action android:name="uz.oqkabutar.speech.action.TRANSCRIBE" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
