@@ -22,4 +22,6 @@ Corresponding Source otherwise offered at an equally accessible place) first; re
 recipients cannot reach assets of a private repo. Owner setup still pending: Environment `release` (required reviewers,
 `v*` tags only) holding the four OVOZ_* secrets, and a `v*` tag ruleset (README, "Release").
 
+**Needs release v0.1.1** (maintainer tags/publishes): the corrected trust list only takes effect in a new APK; builds with the guessed cert would reject Play-installed Kabutar.
+
 Open items: model host redundancy, first real CI run of `release.yml` + on-device test of the R8-minified release APK (with the real engine), a second ABI (x86_64) for emulators.
