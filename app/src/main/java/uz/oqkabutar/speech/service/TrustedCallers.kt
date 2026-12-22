@@ -9,8 +9,8 @@ package uz.oqkabutar.speech.service
 object TrustedCallers {
     /** Kabutar upload/site key (the .pentest APKs are signed with it too). */
     const val KABUTAR_SITE_SHA256 = "4F402135F85E14142ABAD41C4D4526D1BA7BBB53F35C18015FB2CBCF60E97795"
-    /** Kabutar Play App Signing key. */
-    const val KABUTAR_PLAY_SHA256 = "11C8069749FC8B6B9E5BE5662DB2E772B9DBDD77AB1128C61E69D8E65E368523"
+    /** Kabutar Play App Signing key (verified in Play Console > App integrity, 2026-12-22). */
+    const val KABUTAR_PLAY_SHA256 = "AFBCAFCD221D35B8779EBF240AA8CC7924AB5C5C0079AA9DE9EF7D5658D0A6BE"
 
     val RELEASE: Map<String, Set<String>> = mapOf(
         "uz.oqkabutar.kabutar" to setOf(KABUTAR_SITE_SHA256, KABUTAR_PLAY_SHA256),

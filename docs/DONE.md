@@ -18,5 +18,6 @@
   manual dry run), R8 enabled for release with keep rules (`app/proguard-rules.pro`), versionName/versionCode from
   `-PverName/-PverCode`, README "Release" section. Verified locally: minifyReleaseWithR8 + assembleRelease (lint
   skipped offline), unit tests. Not run: a real CI run, a minified build with the real engine on a device.
+- **Trust list fix (2026-12-22):** replaced the unverified guessed Play App Signing SHA-256 with the real one read from Play Console > App integrity; the guess is removed everywhere; tests assert it is untrusted and that `.pentest` stays upload-key only.
 
 Not yet done: see `PLAN.md`.
