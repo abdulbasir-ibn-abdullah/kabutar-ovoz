@@ -1,4 +1,4 @@
-# Public protocol: `ISpeechService` (AIDL, apiVersion 3)
+# Public protocol: `ISpeechService` (AIDL, apiVersion 4)
 
 This document describes the contract between the Ovoz ⇄ Matn service and any client app (Kabutar is one such client).
 It is derived from `app/src/main/aidl/uz/oqkabutar/speech/*.aidl`, `service/LiveStream.kt` and
@@ -9,13 +9,14 @@ Binder transactions, so the wire format below is frozen.
 - Service component: `uz.oqkabutar.speech/.service.SpeechService`, intent action `uz.oqkabutar.speech.action.TRANSCRIBE`.
 - Binder interface descriptors: `uz.oqkabutar.speech.ISpeechService` and `uz.oqkabutar.speech.ISpeechCallback`
   (these never change).
-- Access is guarded by the permission `uz.oqkabutar.speech.permission.TRANSCRIBE` (`protectionLevel="signature"`) and
-  a caller check in code. A caller that is not allowed gets a `SecurityException`. See "Caller trust" below.
+- The service is exported and has no manifest permission. Access is guarded by a caller check in code on EVERY
+  transaction (including `apiVersion`): a caller that is not trusted gets `SecurityException("caller_not_allowed")`.
+  See "Trust list v1" below.
 
 ## Methods (transaction code = `FIRST_CALL_TRANSACTION + index`)
 | # | Method | Since | Notes |
 |---|---|---|---|
-| 0 | `int apiVersion()` | v1 | returns the interface version (currently 3) |
+| 0 | `int apiVersion()` | v1 | returns the interface version (currently 4) |
 | 1 | `String transcribe(in Uri audio, String language)` | v1 | file transcription, synchronous, returns JSON |
 | 2 | `String startStream(in ParcelFileDescriptor pcm, String options, IBinder callback)` | v2 | live session |
 | 3 | `void stopStream(String session)` | v2 | finish: pending words are committed, then `final` |
@@ -28,6 +29,9 @@ Binder transactions, so the wire format below is frozen.
 - v1: `apiVersion`, `transcribe`.
 - v2: live session (`startStream`, `stopStream`, `cancelStream`, `ISpeechCallback`).
 - v3: `setStreamOptions` and the `mode` event.
+- v4: certificate-allowlist caller trust on every transaction, session-owner check (`stopStream`/`cancelStream`/
+  `setStreamOptions` only from the uid that started the session), `transcribe` URI provider must belong to the caller.
+  No method or JSON change.
 
 ### Compatibility rule
 Method order never changes. **New methods are appended at the END only** and `apiVersion` is incremented. Existing
@@ -80,7 +84,33 @@ must not block waiting for `mode`.
   pipe is closed by the service from another thread, which may not interrupt a blocked read on all devices; the
   session might then stay active and further `startStream` calls return `busy` until the client closes its end or
   the process dies. Clients should close the write end after `stopStream`/`cancelStream`.
+- Any app can bind (no permission), which keeps the process alive. `onUnbind` only fires when every client has
+  unbound, so a live session of the trusted client may not be cancelled by its unbind while an untrusted app stays
+  bound; it still ends on caller death (`linkToDeath`) and pipe EOF. Resource use only; untrusted callers reach
+  nothing heavy (accepted, no code change).
 
-## Caller trust (certificate allowlist)
-TODO (coordinator): section to be written when the certificate-allowlist design is applied. Until then the service
-accepts callers signed with the same key as this app (signature-level permission + in-code check).
+## Trust list v1
+Per transaction the service reads the calling uid and `getPackagesForUid(uid)`. The call is allowed only if the uid is
+the service's own, or EVERY package of the uid is listed below and its CURRENT signing certificate (SHA-256 of the
+signer certificate, API 28+: only the current signer, multiple signers denied, no signing-lineage history; API 24-27:
+exactly one signature) is one of the listed values for that package. Otherwise the call throws
+`SecurityException("caller_not_allowed")` (stable string, part of the protocol). Digests are compared as uppercase hex
+without colons.
+
+| Package | SHA-256 | Role | Added | Min app version |
+|---|---|---|---|---|
+| `uz.oqkabutar.kabutar` | `4F402135F85E14142ABAD41C4D4526D1BA7BBB53F35C18015FB2CBCF60E97795` | Kabutar upload/site key | v1 | apiVersion 4 |
+| `uz.oqkabutar.kabutar` | `11C8069749FC8B6B9E5BE5662DB2E772B9DBDD77AB1128C61E69D8E65E368523` | Kabutar Play App Signing key | v1 | apiVersion 4 |
+| `uz.oqkabutar.kabutar.pentest` | `4F402135F85E14142ABAD41C4D4526D1BA7BBB53F35C18015FB2CBCF60E97795` | Kabutar test build (signed with the upload key) | v1 | apiVersion 4 |
+
+Rules:
+- The list is a constant in code (`TrustedCallers.RELEASE`); there is no remote or server-updatable list. A release
+  test parses this table and fails if it differs from the code constant. A change needs a new table version.
+- Debug builds may add callers with `-PspeechDevCallers=pkg:SHA256,...` (debug source set only); the release build
+  never contains development certificates.
+- Key rotation: ship the new certificate in the other app first, wait for adoption, then rotate; never remove an old
+  certificate while devices that still report it are supported.
+- `transcribe(uri)`: the URI must be `content://` and its authority must resolve to a provider owned by one of the
+  caller's packages (otherwise `bad_uri`). Live sessions are bound to the uid that started them; another uid calling
+  `stopStream`/`cancelStream`/`setStreamOptions` gets `caller_not_allowed`.
+- Clients should treat `caller_not_allowed` as "update Ovoz ⇄ Matn / unofficial build" and fall back silently.

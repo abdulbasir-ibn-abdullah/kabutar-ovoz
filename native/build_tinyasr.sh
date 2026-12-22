@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 kabutar-ovoz contributors
 # TinyASR (GPL-3.0-or-later, https://github.com/dkaraush/tinyasr) ni Android arm64 uchun statik kutubxona qilib
 # build qiladi. Natija (git'ga kirmaydi):
 #   native/prebuilt/arm64-v8a/libtinyasr.a

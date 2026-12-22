@@ -13,8 +13,6 @@
     <string name="status_failed">Не удалось распознать</string>
     <string name="status_mic_error">Не удалось открыть микрофон</string>
     <string name="status_no_permission">Нет доступа к микрофону</string>
-    <string name="perm_transcribe_label">Распознавание речи (Kabutar)</string>
-    <string name="perm_transcribe_desc">Позволяет приложению с той же подписью распознавать аудиофайлы на этом телефоне.</string>
     <string name="model_button">Языковая модель</string>
     <string name="model_title">На каком языке говорите? Модель скачивается один раз</string>
     <string name="model_item">%1$s (~%2$d МБ)</string>

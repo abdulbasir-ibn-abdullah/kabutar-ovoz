@@ -6,12 +6,11 @@
     <!-- FAQAT model faylini bir marta yuklash uchun (ModelManager). Ovoz va matn hech qachon yuborilmaydi. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Kabutar servisiga ulanish ruxsati: faqat SHU ilova bilan bir xil kalit bilan imzolangan ilovaga beriladi. -->
-    <permission
-        android:name="uz.oqkabutar.speech.permission.TRANSCRIBE"
-        android:description="@string/perm_transcribe_desc"
-        android:label="@string/perm_transcribe_label"
-        android:protectionLevel="signature" />
+    <!-- Package visibility (Android 11+): the service must see the Kabutar package to read its signer. -->
+    <queries>
+        <package android:name="uz.oqkabutar.kabutar" />
+        <package android:name="uz.oqkabutar.kabutar.pentest" />
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -32,11 +31,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Kabutar uchun ovoz -> matn (AIDL ISpeechService). Ulanish faqat TRANSCRIBE ruxsati bilan. -->
+        <!-- Kabutar uchun ovoz -> matn (AIDL ISpeechService). Himoya: har tranzaksiyada kodda sertifikat ruxsat ro'yxati (CallerCheck). -->
         <service
             android:name=".service.SpeechService"
-            android:exported="true"
-            android:permission="uz.oqkabutar.speech.permission.TRANSCRIBE">
+            android:exported="true">
             <intent-filter>
                 <action android:name="uz.oqkabutar.speech.action.TRANSCRIBE" />
             </intent-filter>

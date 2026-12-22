@@ -2,9 +2,9 @@
 
 Stages (each ends with a review and a note in `DONE.md`):
 
-1. **Certificate allowlist** for callers: replace the "same signing key" requirement with a SHA-256 allowlist of
+1. **[DONE: Stage 2 commit, apiVersion 4]** **Certificate allowlist** for callers: replace the "same signing key" requirement with a SHA-256 allowlist of
    trusted client certificates (website key + Play App Signing key), so Kabutar from the site, from Play, or mixed
-   all connect. No debug certificates. Document in `PROTOCOL.md` ("Caller trust").
+   all connect. No debug certificates. Documented in `PROTOCOL.md` ("Trust list v1"). Still to verify on real phones: site/Play install mixes, API 24-27.
 2. **Install-reminder support**: make it easy for a client to detect "not installed / too old" without errors
    (`apiVersion`, a public package/intent to open the install page), so the client shows a reminder and plain text input.
 3. **Release CI**: signed release build from CI using secrets held by the maintainer, GitHub Release, download page.

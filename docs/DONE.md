@@ -6,5 +6,13 @@
 - Functionality carried over: live speech-to-text screen, file transcription, AIDL service (apiVersion 3), model
   download with sha256 verification, language detection (tinylid), Uzbek script options (latn / latn2027 / cyrl / mixed).
 - Tested on a real phone in the monorepo before the import (owner's report).
+- Stage 2: certificate-allowlist caller trust (apiVersion 4): custom signature permission removed, per-transaction
+  `CallerCheck` (every package of the uid, current signer SHA-256), session-owner and URI-authority checks,
+  `docs/PROTOCOL.md` "Trust list v1" (parsed by a release test), debug-only dev callers via source sets,
+  `tools/fetch_models.sh` model-hosting helper. JVM tests only; real-phone matrix still open.
+- Stage 2 security review fixes: fail-closed `enforce` (any exception -> `caller_not_allowed`), isolated/SDK-sandbox
+  uids denied, build fails if a production-signed debug build sets `-PspeechDevCallers`, per-uid denial log rate limit,
+  `.pentest` no longer trusts the Play key, structural test that every AIDL method calls `CallerCheck.enforce`,
+  backslash stripped from dev-callers property; "Known limits" notes the bind-without-permission behaviour.
 
 Not yet done: see `PLAN.md`.

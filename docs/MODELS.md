@@ -11,16 +11,18 @@ Layout (flat directory, gzip-compressed files taken unmodified from the TinyASR 
 
 | File | Purpose | sha256 of the decompressed file |
 |---|---|---|
-| `uz.tzf.gz` | Uzbek ASR model (en, uz-Latn, uz-Latin-Russian, uz-Cyrl), ~39 MB | `1d792a99...86058a` (full value in `ModelCatalog.kt`) |
-| `en-ru-uk.tzf.gz` | English/Russian/Ukrainian ASR model, ~38 MB | `78ab8bfd...b7ee69` |
-| `silero_vad.onnx.gz` | Silero VAD (MIT) | `f6f4407b...e09b31` |
-| `tinylid.bin.gz` | language identification (78 languages), ~4 MB | `fd453584...3e64bc` |
+| `uz.tzf.gz` | Uzbek ASR model (en, uz-Latn, uz-Latin-Russian, uz-Cyrl), ~39 MB | `1d792a998e99f902e9fb5222efcbf9c0672bcd933f7b547f796dc5e29586058a` |
+| `en-ru-uk.tzf.gz` | English/Russian/Ukrainian ASR model, ~38 MB | `78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69` |
+| `silero_vad.onnx.gz` | Silero VAD (MIT) | `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31` |
+| `tinylid.bin.gz` | language identification (78 languages), ~4 MB | `fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc` |
 | `tinypar.tpar.gz` | TinyASR `tinypar` model (hosted; not yet referenced by the app's catalog), 809036 bytes decompressed | `0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9` |
 
 The authoritative checksums are the constants in `app/src/main/java/uz/oqkabutar/speech/model/ModelCatalog.kt`.
 
 ## Self-hosting
-1. Obtain the files from the TinyASR repository at the pinned commit (`models/*.gz`).
+1. Obtain the files: `bash tools/fetch_models.sh <target-dir>` downloads them from the TinyASR repository at the pinned
+   commit (`models/*.gz`), verifies the sha256 of each .gz and of the decompressed content, and installs them with
+   0755/0644 permissions (`--dry-run` prints the plan without touching the network).
 2. Serve them from any static HTTPS host in one directory with the names above.
 3. Change `MODEL_BASE_URL` and rebuild. If the models change, update the sha256/size constants too.
 

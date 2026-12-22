@@ -15,8 +15,6 @@
     <string name="status_failed">Tanib bo\'lmadi</string>
     <string name="status_mic_error">Mikrofonni ochib bo\'lmadi</string>
     <string name="status_no_permission">Mikrofon ruxsati berilmadi</string>
-    <string name="perm_transcribe_label">Ovozni matnga o\'girish (Kabutar)</string>
-    <string name="perm_transcribe_desc">Bir xil kalit bilan imzolangan ilovaga audio faylni shu telefonda matnga o\'girishga ruxsat beradi.</string>
     <string name="model_button">Til modeli</string>
     <string name="model_title">Qaysi tilda gapirasiz? Model bir marta yuklanadi</string>
     <string name="model_item">%1$s (~%2$d MB)</string>
