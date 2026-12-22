@@ -84,6 +84,10 @@ must not block waiting for `mode`.
   pipe is closed by the service from another thread, which may not interrupt a blocked read on all devices; the
   session might then stay active and further `startStream` calls return `busy` until the client closes its end or
   the process dies. Clients should close the write end after `stopStream`/`cancelStream`.
+- Any app can bind (no permission), which keeps the process alive. `onUnbind` only fires when every client has
+  unbound, so a live session of the trusted client may not be cancelled by its unbind while an untrusted app stays
+  bound; it still ends on caller death (`linkToDeath`) and pipe EOF. Resource use only; untrusted callers reach
+  nothing heavy (accepted, no code change).
 
 ## Trust list v1
 Per transaction the service reads the calling uid and `getPackagesForUid(uid)`. The call is allowed only if the uid is
@@ -98,7 +102,6 @@ without colons.
 | `uz.oqkabutar.kabutar` | `4F402135F85E14142ABAD41C4D4526D1BA7BBB53F35C18015FB2CBCF60E97795` | Kabutar upload/site key | v1 | apiVersion 4 |
 | `uz.oqkabutar.kabutar` | `11C8069749FC8B6B9E5BE5662DB2E772B9DBDD77AB1128C61E69D8E65E368523` | Kabutar Play App Signing key | v1 | apiVersion 4 |
 | `uz.oqkabutar.kabutar.pentest` | `4F402135F85E14142ABAD41C4D4526D1BA7BBB53F35C18015FB2CBCF60E97795` | Kabutar test build (signed with the upload key) | v1 | apiVersion 4 |
-| `uz.oqkabutar.kabutar.pentest` | `11C8069749FC8B6B9E5BE5662DB2E772B9DBDD77AB1128C61E69D8E65E368523` | Kabutar test build (same Play key allowed) | v1 | apiVersion 4 |
 
 Rules:
 - The list is a constant in code (`TrustedCallers.RELEASE`); there is no remote or server-updatable list. A release

@@ -72,4 +72,48 @@ class TrustPolicyTest {
         assertFalse(TrustPolicy.uriAuthorityOwned(null, listOf("good.app")))
         assertFalse(TrustPolicy.uriAuthorityOwned("good.app", emptyList()))
     }
+
+    // L-1: a failing signer lookup must be a plain denial, never an escaping exception.
+    @Test fun signerLookupExceptionIsDenied() {
+        val d = decide(1, listOf("good.app")) { throw IllegalStateException("Package manager has died") }
+        assertEquals(Decision.Deny("lookup_failed:good.app"), d)
+    }
+
+    // L-2: isolated / app-zygote / SDK-sandbox uids never inherit the host app's trust, in any user.
+    @Test fun isolatedAndSandboxUidsAreDeniedEvenWithTrustedPackages() {
+        val ok = { _: String -> SignerResult.Ok(goodCert) }
+        for (appId in listOf(99_000, 99_500, 99_999, 90_000, 98_999, 20_000, 29_999)) {
+            for (user in listOf(0, 10)) {
+                val uid = user * 100_000 + appId
+                assertEquals("uid $uid", Decision.Deny("isolated_uid"), decide(uid, listOf("good.app"), ok))
+                assertTrue(TrustPolicy.isIsolatedOrSandboxUid(uid))
+            }
+        }
+        for (appId in listOf(10_000, 10_123, 19_999, 30_000, 89_999, 1_000)) {
+            assertFalse("app $appId", TrustPolicy.isIsolatedOrSandboxUid(appId))
+            assertFalse(TrustPolicy.isIsolatedOrSandboxUid(100_000 + appId))
+        }
+        assertEquals(Decision.Allow, decide(10_123, listOf("good.app"), ok))
+    }
+
+    // L-5: at most one denial log line per uid per interval; injected clock.
+    @Test fun denialLogIsRateLimitedPerUid() {
+        var now = 1_000L
+        val lim = DenialLogLimiter(30_000L) { now }
+        assertTrue(lim.shouldLog(10_001))
+        assertFalse(lim.shouldLog(10_001))
+        assertTrue(lim.shouldLog(10_002))
+        now += 29_999
+        assertFalse(lim.shouldLog(10_001))
+        now += 1
+        assertTrue(lim.shouldLog(10_001))
+        assertFalse(lim.shouldLog(10_001))
+    }
+
+    @Test fun denialLogLimiterStaysBounded() {
+        var now = 0L
+        val lim = DenialLogLimiter(30_000L, maxEntries = 8) { now }
+        for (u in 0 until 1_000) lim.shouldLog(u)
+        assertTrue(lim.size() <= 8)
+    }
 }

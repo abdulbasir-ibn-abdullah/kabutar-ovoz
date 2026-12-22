@@ -105,7 +105,11 @@ android {
     buildTypes {
         getByName("debug") {
             // Debug-only extra trusted callers: -PspeechDevCallers=pkg:SHA256,pkg:SHA256. Release never gets this field.
-            val dev = providers.gradleProperty("speechDevCallers").orNull.orEmpty().replace("\"", "")
+            val dev = providers.gradleProperty("speechDevCallers").orNull.orEmpty()
+                .filter { it.isLetterOrDigit() || it in ".:,_-" } // no quotes/backslashes: BuildConfig string stays valid
+            if (providers.gradleProperty("speechDevCallers").isPresent && signDebugWithShared) {
+                throw GradleException("-PspeechDevCallers must not be combined with -PsignDebugWithShared: a debuggable build signed with the production key would be trusted by Kabutar and could trust arbitrary callers.")
+            }
             buildConfigField("String", "DEV_CALLERS", "\"$dev\"")
             if (keySource != null && signDebugWithShared) signingConfig = signingConfigs.getByName("shared")
         }

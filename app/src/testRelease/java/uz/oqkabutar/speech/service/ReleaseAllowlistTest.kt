@@ -14,6 +14,12 @@ class ReleaseAllowlistTest {
         assertEquals(TrustedCallers.RELEASE, TrustedCallers.effective())
     }
 
+    // L-6: .pentest never ships on Play, so the Play App Signing cert must not be trusted for it.
+    @Test fun pentestDoesNotTrustPlayKey() {
+        assertEquals(setOf(TrustedCallers.KABUTAR_SITE_SHA256), TrustedCallers.RELEASE["uz.oqkabutar.kabutar.pentest"])
+        assertTrue(TrustedCallers.KABUTAR_PLAY_SHA256 in TrustedCallers.RELEASE.getValue("uz.oqkabutar.kabutar"))
+    }
+
     @Test fun allowlistEqualsProtocolTable() {
         val doc = listOf("docs/PROTOCOL.md", "../docs/PROTOCOL.md").map(::File).first { it.isFile }.readText()
         val section = doc.substringAfter("## Trust list v1").substringBefore("\n## ")

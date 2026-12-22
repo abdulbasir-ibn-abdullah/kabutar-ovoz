@@ -14,7 +14,8 @@ object TrustedCallers {
 
     val RELEASE: Map<String, Set<String>> = mapOf(
         "uz.oqkabutar.kabutar" to setOf(KABUTAR_SITE_SHA256, KABUTAR_PLAY_SHA256),
-        "uz.oqkabutar.kabutar.pentest" to setOf(KABUTAR_SITE_SHA256, KABUTAR_PLAY_SHA256),
+        // .pentest never ships on Play: upload/site key only (least privilege).
+        "uz.oqkabutar.kabutar.pentest" to setOf(KABUTAR_SITE_SHA256),
     )
 
     /** Release table plus (debug builds only) DevTrust extras. */

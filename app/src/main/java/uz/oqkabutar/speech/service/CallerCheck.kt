@@ -5,6 +5,7 @@ package uz.oqkabutar.speech.service
 import android.content.Context
 import android.os.Binder
 import android.os.Process
+import android.os.SystemClock
 
 /**
  * Per-transaction caller check (docs/PROTOCOL.md "Trust list v1"). EVERY AIDL method calls [enforce] first: bind-time
@@ -15,19 +16,27 @@ object CallerCheck {
     /** Caller that passed [enforce]. */
     class Caller(val uid: Int, val packages: List<String>)
 
-    /** Binder thread only. Throws SecurityException("caller_not_allowed") unless every package of the caller is trusted. */
+    private val denialLog = DenialLogLimiter { SystemClock.elapsedRealtime() }
+
+    /**
+     * Binder thread only. Throws SecurityException("caller_not_allowed") unless every package of the caller is trusted.
+     * Fail closed: ANY failure while gathering or deciding is surfaced as the same stable SecurityException.
+     */
     fun enforce(context: Context): Caller {
         val uid = Binder.getCallingUid()
-        val pm = context.packageManager
-        val pkgs = pm.getPackagesForUid(uid)?.toList().orEmpty()
-        when (val d = TrustPolicy.decide(uid, Process.myUid(), pkgs, { SignerDigests.current(pm, it) }, TrustedCallers.effective())) {
-            Decision.Allow -> Unit
-            is Decision.Deny -> {
-                android.util.Log.w("KabutarSpeech", "caller_not_allowed uid=$uid reason=${d.reason}")
-                throw SecurityException(TrustPolicy.DENY_CODE)
+        var reason = "error"
+        try {
+            val pm = context.packageManager
+            val pkgs = pm.getPackagesForUid(uid)?.toList().orEmpty()
+            when (val d = TrustPolicy.decide(uid, Process.myUid(), pkgs, { SignerDigests.current(pm, it) }, TrustedCallers.effective())) {
+                Decision.Allow -> return Caller(uid, pkgs)
+                is Decision.Deny -> reason = d.reason
             }
+        } catch (e: Exception) {
+            reason = "exception:${e.javaClass.simpleName}"
         }
-        return Caller(uid, pkgs)
+        if (denialLog.shouldLog(uid)) android.util.Log.w("KabutarSpeech", "caller_not_allowed uid=$uid reason=$reason")
+        throw SecurityException(TrustPolicy.DENY_CODE)
     }
 
     /** transcribe(uri): the provider behind the URI authority must belong to the caller. */

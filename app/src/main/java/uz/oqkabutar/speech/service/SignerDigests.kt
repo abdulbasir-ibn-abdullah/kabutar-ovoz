@@ -30,6 +30,8 @@ object SignerDigests {
             }
         } catch (e: PackageManager.NameNotFoundException) {
             SignerResult.NotFound
+        } catch (e: Exception) {
+            SignerResult.NotFound // fail closed: dead PackageManager, digest errors
         }
     }
 
