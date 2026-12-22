@@ -83,16 +83,42 @@ Ishlab chiqarish kaliti ochiq repoda emas, uni muallif alohida saqlaydi. `key.pr
 
 Releases are built and signed by `.github/workflows/release.yml` (the signing key never leaves GitHub Secrets).
 
-**Required repository secrets** (the owner uploads them; never commit or paste them anywhere):
-`OVOZ_KEYSTORE_B64` (the release keystore, `base64 -w0 release.jks`), `OVOZ_KEYSTORE_PASSWORD`, `OVOZ_KEY_ALIAS`,
-`OVOZ_KEY_PASSWORD`.
+> **GPL-3.0 WARNING: this repository is currently PRIVATE.** The APK statically links GPL-3.0 TinyASR. Before ANY
+> public distribution of an APK (website, GitHub Release made public, store) the repository MUST be made public, or the
+> Corresponding Source must be offered at an equally accessible place (GPLv3 section 6). Every release carries a source
+> bundle (see below), but a private repository's assets are not reachable by recipients, so do not publish while private.
 
-**Cutting a release:** `git tag v0.2.0 && git push origin v0.2.0`. versionName = `0.2.0`, versionCode =
-`major*10000 + minor*100 + patch` (`20000`; minor/patch <= 99). The workflow builds the real TinyASR engine (it fails
-if `libtinyasr.a` is missing, so a STUB-engine release is impossible), runs the unit tests, builds the R8-minified
-release APK, checks the signer certificate and creates a **draft** GitHub Release with `kabutar-ovoz-<ver>.apk`, its
-`.sha256` and `SOURCE-OFFER.txt` (GPL-3.0 source offer). Review the draft and publish it by hand (or run the workflow
-manually on the tag with `publish: true`). A manual run on a branch is a dry run: debug-signed, no secrets, no release.
+**One-time owner setup (GitHub settings; not done by the workflow):**
+1. Create the GitHub **Environment** `release`: *Required reviewers* = the owner, *Deployment branches and tags* =
+   selected tags `v*` only.
+2. Move the four secrets **into that environment** (and delete them from repository secrets):
+   `OVOZ_KEYSTORE_B64` (the release keystore, `base64 -w0 release.jks`), `OVOZ_KEYSTORE_PASSWORD`, `OVOZ_KEY_ALIAS`,
+   `OVOZ_KEY_PASSWORD`. Never commit or paste them anywhere.
+3. Add a **tag ruleset** for `v*`: only the owner may create, update or delete such tags (keep agent/bot tokens out).
+   The workflow also refuses to sign a tagged commit that is not an ancestor of `origin/main`.
+
+**Cutting a release:** merge to `main`, then `git tag v0.2.0 && git push origin v0.2.0` (format
+`v<major>.<minor>.<patch>`: no leading zeros, no suffix, not `v0.0.0`; checked by `tools/release_version.sh`).
+versionName = `0.2.0`, versionCode = `major*10000 + minor*100 + patch` (`200`; minor/patch <= 99, major <= 200). Flow:
+1. `verify` job (no secrets): version check, unit tests.
+2. `sign` job (environment `release`, waits for your approval): builds the real TinyASR engine from scratch (no cache;
+   `cargo build --locked`; pinned Rust 1.85.0), builds the R8-minified release APK (credentials exist only in that one
+   Gradle step), checks the signer certificate, checks that `libkabutar_speech.so` is in the APK and that Gradle did not
+   report the STUB engine, and packages: the APK, `.sha256`, `SHA256SUMS`, the R8 `mapping.txt`, `SOURCE-OFFER.txt`, the
+   GPL text (`LICENSE-GPL-3.0.txt`), `NOTICE.txt`, `THIRD_PARTY_NOTICES.md` and the **source bundle**
+   (`...-source.tar.gz` = `git archive` of the tag incl. build script and `native/tinyasr.Cargo.lock`;
+   `tinyasr-<commit>-source.tar.gz` = TinyASR at the pinned commit; TinyASR has no third-party crates, the job fails if
+   that changes).
+3. `release` job: creates a **draft** GitHub Release (`--verify-tag`, target = the built commit). Releases are ALWAYS
+   drafts: review it and publish it by hand. There is no publish switch. A manual run on a branch is a dry run:
+   debug-signed, no secrets, no release.
+
+Actions are pinned by full commit SHA (comment = tag; re-verify with `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`,
+dereferencing annotated tags, when bumping).
+
+**Rebuilding with your own key:** the GPL lets anyone rebuild and sign this app with their own key; such a build is
+legitimate, but Kabutar will not trust it (it only trusts the certificate below) and it cannot be installed over the
+original without uninstalling it first (different signature).
 
 **Verify a downloaded APK:**
 

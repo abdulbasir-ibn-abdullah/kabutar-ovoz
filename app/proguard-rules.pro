@@ -7,7 +7,6 @@
 # its only FindClass/GetMethodID targets are JDK classes (java/lang/IllegalStateException, java/lang/String).
 -keepclasseswithmembernames class * { native <methods>; }
 -keep class uz.oqkabutar.speech.engine.TinyAsrNative { *; }
--keep class uz.oqkabutar.speech.live.NativeLive { *; }
 
 # Public AIDL contract (docs/PROTOCOL.md): clients bind by interface; keep generated stubs/proxies and parcels intact.
 -keep class uz.oqkabutar.speech.ISpeechService { *; }
@@ -15,9 +14,7 @@
 -keep class uz.oqkabutar.speech.ISpeechCallback { *; }
 -keep class uz.oqkabutar.speech.ISpeechCallback$** { *; }
 
-# Manifest components (also kept by AAPT rules; explicit for clarity).
--keep class uz.oqkabutar.speech.service.SpeechService { *; }
--keep class uz.oqkabutar.speech.MainActivity { *; }
+# Manifest components (SpeechService, MainActivity) are kept by the AAPT-generated rules; no blanket keep needed.
 
 # Kotlin metadata / readable stack traces for crash reports.
 -keepattributes SourceFile,LineNumberTable,*Annotation*

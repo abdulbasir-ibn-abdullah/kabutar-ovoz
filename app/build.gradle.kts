@@ -21,6 +21,11 @@ data class KeySource(val storeFile: File, val storePassword: String?, val keyAli
 
 fun loadKeySource(): KeySource? {
     val propsFile = rootProject.file("key.properties")
+    // CI must use only the credentials the workflow injects through the environment; a key.properties that slipped
+    // into the checkout (git add -f) must never take priority there.
+    if (propsFile.exists() && System.getenv("CI") == "true") {
+        throw GradleException("key.properties exists in a CI run: refusing to use it (CI signs only with the environment credentials)")
+    }
     if (propsFile.exists()) {
         val p = Properties()
         FileInputStream(propsFile).use { p.load(it) }

@@ -1,0 +1,49 @@
+name: Setup build toolchain
+description: >
+  JDK 17, Android SDK (+ NDK/CMake when native=true), Gradle (wrapper validated) and, when native=true, the pinned Rust
+  toolchain. Third-party actions are pinned by FULL commit SHA (the trailing comment is the tag the SHA was verified
+  against via `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, annotated tags dereferenced). Bump deliberately.
+inputs:
+  native:
+    description: "Install NDK, CMake and Rust (needed to build the real TinyASR engine)"
+    required: false
+    default: "false"
+  ndk-version:
+    required: false
+    default: "27.0.12077973"
+  cmake-version:
+    required: false
+    default: "3.22.1"
+  gradle-cache:
+    description: "Restore/save the Gradle cache. Release (signing) runs pass false: nothing restored from a cache is built into a signed APK."
+    required: false
+    default: "true"
+  rust-version:
+    description: "Exact Rust toolchain version (NOT 'stable': reproducible builds)"
+    required: false
+    default: "1.85.0"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      with:
+        packages: ${{ inputs.native == 'true' && format('platform-tools platforms;android-35 build-tools;35.0.0 ndk;{0} cmake;{1}', inputs.ndk-version, inputs.cmake-version) || 'platform-tools platforms;android-35 build-tools;35.0.0' }}
+
+    - uses: gradle/actions/wrapper-validation@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+    - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      with:
+        cache-disabled: ${{ inputs.gradle-cache != 'true' }}
+
+    - name: Rust toolchain
+      if: inputs.native == 'true'
+      # dtolnay/rust-toolchain has no release tags; its `master` is the action. SHA = master on 2026-12-10, and the
+      # Rust version is fixed by `toolchain:` below (not by the action ref).
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (2026-12-10)
+      with:
+        toolchain: ${{ inputs.rust-version }}
+        targets: aarch64-linux-android
