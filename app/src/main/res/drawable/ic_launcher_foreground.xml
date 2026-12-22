@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Ovoz ⇄ Matn": chapda ovoz to'lqini, o'rtada ikki tomonlama strelka, o'ngda matn qatorlari.
+     Hammasi 66dp xavfsiz doira ichida (adaptive icon kesilganda ham ko'rinadi). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ovoz to'lqini -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M28,49v10M34,42v24M40,46v16" />
+    <!-- ⇄ -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M47,49h13M56,45l4,4l-4,4M61,59h-13M52,55l-4,4l4,4" />
+    <!-- Matn qatorlari -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M67,45h14M67,54h10M67,63h14" />
+</vector>

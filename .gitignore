@@ -1,0 +1,21 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+# Imzo kalitlari hech qachon repoga kirmasin
+key.properties
+*.jks
+*.keystore
+# Rust/NDK oraliq fayllari (4-bosqich)
+native/target/
+app/src/main/jniLibs/
+native/third_party/
+native/prebuilt/
+native/target/
+.kotlin/
+*.p12
+*.pfx
+keystore.b64
+.env

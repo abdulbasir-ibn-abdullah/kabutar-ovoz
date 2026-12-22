@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 kabutar-ovoz contributors
+import java.io.FileInputStream
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// --- Signing (imzo) ---
+// Credentials come ONLY from this repo's own configuration, in this order:
+//   1) ./key.properties  (keys: storeFile, storePassword, keyAlias, keyPassword; relative storeFile is resolved
+//      against ./app, then ./)
+//   2) environment variables: KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+// Debug builds ALWAYS use the machine's debug key unless -PsignDebugWithShared is passed. A RELEASE build without credentials FAILS (never silently
+// signed with the debug key) unless -PallowDebugSigning is passed explicitly.
+// The service is protected by a signature-level permission, so the key you sign with decides which callers can
+// bind to it; the maintainer supplies the production key out-of-band (see README, "Signing").
+data class KeySource(val storeFile: File, val storePassword: String?, val keyAlias: String?, val keyPassword: String?)
+
+fun loadKeySource(): KeySource? {
+    val propsFile = rootProject.file("key.properties")
+    if (propsFile.exists()) {
+        val p = Properties()
+        FileInputStream(propsFile).use { p.load(it) }
+        val raw = p.getProperty("storeFile")?.trim().orEmpty()
+        if (raw.isEmpty()) throw GradleException("key.properties: storeFile missing")
+        val found: File
+        if (File(raw).isAbsolute) {
+            found = File(raw)
+            if (!found.isFile) throw GradleException("key.properties: storeFile '$raw' not found")
+        } else {
+            // Relative paths must stay inside this repo: no ".." segments, and the canonical path must not escape.
+            if (raw.split('/', '\\').any { it == ".." }) throw GradleException("key.properties: storeFile must not contain '..'")
+            val root = rootProject.projectDir.canonicalFile
+            val tried = listOf(File(rootProject.file("app"), raw), File(root, raw)).map { it.canonicalFile }
+            found = tried.firstOrNull { it.isFile && it.path.startsWith(root.path + File.separator) }
+                ?: throw GradleException("key.properties: storeFile '$raw' not found inside the repo. Looked in: " + tried.joinToString { it.path })
+        }
+        fun need(key: String) = p.getProperty(key)?.takeIf { it.isNotEmpty() }
+            ?: throw GradleException("key.properties: $key missing")
+        return KeySource(found, need("storePassword"), need("keyAlias"), need("keyPassword"))
+    }
+    val envFile = System.getenv("KEYSTORE_FILE")?.trim().orEmpty()
+    if (envFile.isNotEmpty()) {
+        val f = File(envFile)
+        if (!f.isFile) throw GradleException("KEYSTORE_FILE '$envFile' not found")
+        fun need(key: String) = System.getenv(key)?.takeIf { it.isNotEmpty() }
+            ?: throw GradleException("$key missing (KEYSTORE_FILE is set)")
+        return KeySource(f, need("KEYSTORE_PASSWORD"), need("KEY_ALIAS"), need("KEY_PASSWORD"))
+    }
+    return null
+}
+
+val keySource = loadKeySource()
+val allowDebugSigning = providers.gradleProperty("allowDebugSigning").isPresent
+// Debug builds use the shared (production) key ONLY on explicit request: a debuggable APK signed with the production
+// key would pass the callers' signature check and expose run-as/attach access.
+val signDebugWithShared = providers.gradleProperty("signDebugWithShared").isPresent
+
+// --- Haqiqiy dvigatel (TinyASR) faqat native/build_tinyasr.sh ishlagan bo'lsa ---
+// Statik kutubxona bo'lmasa CMake ulanmaydi va ilova STUB dvigatel bilan yig'iladi (CI ham shu).
+val tinyAsrPrebuilt = rootProject.file("native/prebuilt/arm64-v8a/libtinyasr.a")
+val withTinyAsr = tinyAsrPrebuilt.exists()
+
+android {
+    namespace = "uz.oqkabutar.speech"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "uz.oqkabutar.speech"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0-prototype"
+        if (withTinyAsr) {
+            ndk { abiFilters += "arm64-v8a" } // TinyASR hozircha faqat arm64 uchun yig'iladi
+        }
+    }
+
+    // Ixtiyoriy: -PspeechNdkVersion=27.2.12479018 (aks holda AGP'ning standart NDK'si).
+    providers.gradleProperty("speechNdkVersion").orNull?.let { ndkVersion = it }
+
+    if (withTinyAsr) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
+
+    signingConfigs {
+        if (keySource != null) {
+            create("shared") {
+                storeFile = keySource.storeFile
+                storePassword = keySource.storePassword
+                keyAlias = keySource.keyAlias
+                keyPassword = keySource.keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (keySource != null && signDebugWithShared) signingConfig = signingConfigs.getByName("shared")
+        }
+        getByName("release") {
+            signingConfig = when {
+                keySource != null -> signingConfigs.getByName("shared")
+                allowDebugSigning -> signingConfigs.getByName("debug")
+                else -> null // checked below: release tasks fail without credentials
+            }
+            isMinifyEnabled = false // prototype: R8 later (needs JNI/AIDL keep rules)
+        }
+    }
+
+    buildFeatures {
+        aidl = true // ISpeechService (public AIDL contract, docs/PROTOCOL.md)
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
+println("kabutar-ovoz engine: " + if (withTinyAsr) "TinyASR (native/prebuilt)" else "STUB (native/build_tinyasr.sh not run)")
+println(
+    "kabutar-ovoz signing: " + (keySource?.let { "key.properties/env (${it.storeFile.name})" }
+        ?: if (allowDebugSigning) "debug key (-PallowDebugSigning)" else "debug key for debug builds only; release requires credentials")
+)
+
+// Fail loudly: a release APK must never be silently signed with the debug key. Checked per package/bundle task at
+// execution time (covers assemble/install/bundle variants alike).
+val releaseUnsigned = keySource == null && !allowDebugSigning
+tasks.configureEach {
+    if (releaseUnsigned && Regex("^(package|bundle).*Release$").matches(name)) {
+        doFirst {
+            throw GradleException(
+                "Release build requires signing credentials (./key.properties or KEYSTORE_FILE/KEYSTORE_PASSWORD/" +
+                    "KEY_ALIAS/KEY_PASSWORD). Pass -PallowDebugSigning to sign with the debug key (testing only).",
+            )
+        }
+    }
+}
+
+dependencies {
+    // Faqat JVM unit testlari (jonli mantiq: matn qo'yish, til almashtirish, hodisalarni o'qish).
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // android.jar'dagi org.json testda ishlamaydi
+}
