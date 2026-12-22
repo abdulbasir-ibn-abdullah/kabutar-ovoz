@@ -34,10 +34,23 @@ if [ "$(git -C "$SRC" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$TINY
   git -C "$SRC" fetch -q --depth 1 --filter=blob:none origin "$TINYASR_COMMIT"
   git -C "$SRC" checkout -q FETCH_HEAD
 fi
+# The tree must be EXACTLY the pinned commit: drop any local edits/untracked files (a cached or tampered checkout
+# must never end up in a signed binary), then verify.
+git -C "$SRC" reset -q --hard "$TINYASR_COMMIT"
+git -C "$SRC" clean -q -fdx
+if [ "$(git -C "$SRC" rev-parse HEAD)" != "$TINYASR_COMMIT" ] || [ -n "$(git -C "$SRC" status --porcelain --untracked-files=all)" ]; then
+  echo "tinyasr: checkout is not clean at $TINYASR_COMMIT" >&2
+  exit 1
+fi
 echo "tinyasr: $(git -C "$SRC" rev-parse HEAD)"
 
+# Upstream ships no Cargo.lock at this commit (the crate has no dependencies). We keep our own copy in the repo and
+# build with --locked, so a build can never silently resolve different crate versions. Copied in AFTER the clean
+# check above; it is untracked in the TinyASR checkout (and is part of the source bundle of every release).
+cp "$HERE/tinyasr.Cargo.lock" "$SRC/Cargo.lock"
+
 rustup target add "$TARGET" >/dev/null
-cargo build --release --features c-api --target "$TARGET" \
+cargo build --release --locked --features c-api --target "$TARGET" \
   --manifest-path "$SRC/Cargo.toml" --target-dir "$HERE/target"
 
 mkdir -p "$OUT/arm64-v8a" "$OUT/include"

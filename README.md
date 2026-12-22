@@ -79,6 +79,62 @@ muhit o'zgaruvchilari `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PA
 debug kalit bilan. **Release build ma'lumotsiz XATO bilan to'xtaydi**; faqat sinov uchun `-PallowDebugSigning`.
 Ishlab chiqarish kaliti ochiq repoda emas, uni muallif alohida saqlaydi. `key.properties` va `*.jks` `.gitignore`da.
 
+## Release
+
+Releases are built and signed by `.github/workflows/release.yml` (the signing key never leaves GitHub Secrets).
+
+> **GPL-3.0 WARNING: this repository is currently PRIVATE.** The APK statically links GPL-3.0 TinyASR. Before ANY
+> public distribution of an APK (website, GitHub Release made public, store) the repository MUST be made public, or the
+> Corresponding Source must be offered at an equally accessible place (GPLv3 section 6). Every release carries a source
+> bundle (see below), but a private repository's assets are not reachable by recipients, so do not publish while private.
+
+**One-time owner setup (GitHub settings; not done by the workflow):**
+1. Create the GitHub **Environment** `release`: *Required reviewers* = the owner, *Deployment branches and tags* =
+   selected tags `v*` only.
+2. Move the four secrets **into that environment** (and delete them from repository secrets):
+   `OVOZ_KEYSTORE_B64` (the release keystore, `base64 -w0 release.jks`), `OVOZ_KEYSTORE_PASSWORD`, `OVOZ_KEY_ALIAS`,
+   `OVOZ_KEY_PASSWORD`. Never commit or paste them anywhere.
+3. Add a **tag ruleset** for `v*`: only the owner may create, update or delete such tags (keep agent/bot tokens out).
+   The workflow also refuses to sign a tagged commit that is not an ancestor of `origin/main`.
+
+**Cutting a release:** merge to `main`, then `git tag v0.2.0 && git push origin v0.2.0` (format
+`v<major>.<minor>.<patch>`: no leading zeros, no suffix, not `v0.0.0`; checked by `tools/release_version.sh`).
+versionName = `0.2.0`, versionCode = `major*10000 + minor*100 + patch` (`200`; minor/patch <= 99, major <= 200). Flow:
+1. `verify` job (no secrets): version check, unit tests.
+2. `sign` job (environment `release`, waits for your approval): builds the real TinyASR engine from scratch (no cache;
+   `cargo build --locked`; pinned Rust 1.85.0), builds the R8-minified release APK (credentials exist only in that one
+   Gradle step), checks the signer certificate, checks that `libkabutar_speech.so` is in the APK and that Gradle did not
+   report the STUB engine, and packages: the APK, `.sha256`, `SHA256SUMS`, the R8 `mapping.txt`, `SOURCE-OFFER.txt`, the
+   GPL text (`LICENSE-GPL-3.0.txt`), `NOTICE.txt`, `THIRD_PARTY_NOTICES.md` and the **source bundle**
+   (`...-source.tar.gz` = `git archive` of the tag incl. build script and `native/tinyasr.Cargo.lock`;
+   `tinyasr-<commit>-source.tar.gz` = TinyASR at the pinned commit; TinyASR has no third-party crates, the job fails if
+   that changes).
+3. `release` job: creates a **draft** GitHub Release (`--verify-tag`, target = the built commit). Releases are ALWAYS
+   drafts: review it and publish it by hand. There is no publish switch. A manual run on a branch is a dry run:
+   debug-signed, no secrets, no release.
+
+Actions are pinned by full commit SHA (comment = tag; re-verify with `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`,
+dereferencing annotated tags, when bumping).
+
+**Rebuilding with your own key:** the GPL lets anyone rebuild and sign this app with their own key; such a build is
+legitimate, but Kabutar will not trust it (it only trusts the certificate below) and it cannot be installed over the
+original without uninstalling it first (different signature).
+
+**Verify a downloaded APK:**
+
+```bash
+sha256sum -c kabutar-ovoz-0.2.0.apk.sha256
+apksigner verify --print-certs kabutar-ovoz-0.2.0.apk | grep 'certificate SHA-256'
+# must equal 8C:E9:81:CC:85:FC:87:62:D3:56:01:46:6E:CB:A5:45:4F:78:5F:AF:97:3D:D6:1E:AC:26:02:E5:04:07:E8:4D
+```
+
+**Hosting the models:** `bash tools/fetch_models.sh <dir>` fetches the five TinyASR model files at the pinned commit,
+verifies both sha256 values and lays them out for a static HTTPS host (`docs/MODELS.md`; point
+`ModelCatalog.MODEL_BASE_URL` at it).
+
+The Kabutar app trusts only this certificate for the service (see `docs/PROTOCOL.md`, "Trust list v1" for the caller
+side); an APK signed with any other key will not be accepted by Kabutar.
+
 ## Telefonda sinash
 
 ```bash

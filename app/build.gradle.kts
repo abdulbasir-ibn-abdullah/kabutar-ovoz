@@ -21,6 +21,11 @@ data class KeySource(val storeFile: File, val storePassword: String?, val keyAli
 
 fun loadKeySource(): KeySource? {
     val propsFile = rootProject.file("key.properties")
+    // CI must use only the credentials the workflow injects through the environment; a key.properties that slipped
+    // into the checkout (git add -f) must never take priority there.
+    if (propsFile.exists() && System.getenv("CI") == "true") {
+        throw GradleException("key.properties exists in a CI run: refusing to use it (CI signs only with the environment credentials)")
+    }
     if (propsFile.exists()) {
         val p = Properties()
         FileInputStream(propsFile).use { p.load(it) }
@@ -72,8 +77,9 @@ android {
         applicationId = "uz.oqkabutar.speech"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-prototype"
+        // Release workflow passes -PverCode / -PverName (derived from the git tag); defaults keep local builds unchanged.
+        versionCode = providers.gradleProperty("verCode").orNull?.toIntOrNull() ?: 1
+        versionName = providers.gradleProperty("verName").orNull?.takeIf { it.isNotBlank() } ?: "0.1.0-prototype"
         if (withTinyAsr) {
             ndk { abiFilters += "arm64-v8a" } // TinyASR hozircha faqat arm64 uchun yig'iladi
         }
@@ -119,7 +125,9 @@ android {
                 allowDebugSigning -> signingConfigs.getByName("debug")
                 else -> null // checked below: release tasks fail without credentials
             }
-            isMinifyEnabled = false // prototype: R8 later (needs JNI/AIDL keep rules)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

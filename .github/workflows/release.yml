@@ -1,0 +1,284 @@
+name: Release
+
+# Tag v<major>.<minor>.<patch>  -> tests (no secrets) -> signed release build (GitHub Environment `release`, needs the
+#                                  owner's approval) -> DRAFT GitHub Release. The owner reviews and publishes BY HAND.
+# Manual run on a branch        -> dry run: debug-signed APK as an artifact, no secrets, no release.
+# Manual run on a tag           -> same as a tag push.
+# Releases are ALWAYS drafts; there is intentionally no "publish" switch.
+#
+# One-time owner setup (see README, "Release"): Environment `release` with required reviewers and tag-only deployment
+# rules, the four OVOZ_* secrets moved INTO that environment, and a tag ruleset for `v*`.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # SHA-256 of the ONLY certificate the Kabutar app trusts for this app (docs/PROTOCOL.md "Trust list v1" is for
+  # callers; this is our own signer). Compared normalised (no colons, upper case).
+  EXPECTED_CERT_SHA256: "8CE981CC85FC8762D35601466ECBA5454F785FAF973DD61EAC2602E50407E84D"
+
+jobs:
+  # ---------------------------------------------------------------------------------------------------------------
+  # 1. Version + unit tests. NO secrets and NO environment: nothing here can read the signing key.
+  # ---------------------------------------------------------------------------------------------------------------
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      code: ${{ steps.ver.outputs.code }}
+      release: ${{ steps.ver.outputs.release }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # full history: the commit must be proven to be an ancestor of origin/main
+          persist-credentials: false
+
+      - name: Derive version
+        id: ver
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          bash tools/test_release_version.sh
+          if [ "$REF_TYPE" = "tag" ]; then
+            bash tools/release_version.sh "$REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "version=0.0.0-dryrun"
+              echo "code=1"
+              echo "release=false"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tagged commit must be on main
+        if: steps.ver.outputs.release == 'true'
+        run: bash tools/require_on_main.sh
+
+      - uses: ./.github/actions/setup-build
+        with:
+          native: ${{ steps.ver.outputs.release != 'true' }}
+
+      - name: Unit tests (no secrets)
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:testReleaseUnitTest
+
+      # Dry run only: build the real engine and a debug-signed release APK so the whole pipeline is exercised.
+      - name: Build TinyASR (dry run)
+        if: steps.ver.outputs.release != 'true'
+        run: bash native/build_tinyasr.sh
+      - name: Assemble debug-signed APK (dry run)
+        if: steps.ver.outputs.release != 'true'
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease -PallowDebugSigning
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.ver.outputs.release != 'true'
+        with:
+          name: dryrun-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # 2. Signed build. Tag runs only. `environment: release` = owner approval + the only place the secrets exist.
+  #    The keystore and passwords live ONLY in the environment of the single Gradle step below.
+  # ---------------------------------------------------------------------------------------------------------------
+  sign:
+    needs: verify
+    if: needs.verify.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    env:
+      VER_NAME: ${{ needs.verify.outputs.version }}
+      VER_CODE: ${{ needs.verify.outputs.code }}
+      NDK_VERSION: "27.0.12077973"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Before anything else touches a secret: only a commit that is on main may be signed.
+      - name: Tagged commit must be on main
+        run: bash tools/require_on_main.sh
+
+      - uses: ./.github/actions/setup-build
+        with:
+          native: "true"
+          gradle-cache: "false"
+          ndk-version: ${{ env.NDK_VERSION }}
+
+      # No cache restore on release runs: native/target, native/third_party and ~/.cargo are built from scratch, so
+      # nothing planted in an Actions cache can end up in a signed binary.
+      - name: Build TinyASR (real engine)
+        run: |
+          set -euo pipefail
+          for d in native/third_party native/target native/prebuilt; do
+            if [ -e "$d" ]; then echo "$d exists before the build: release builds start from a clean checkout" >&2; exit 1; fi
+          done
+          bash native/build_tinyasr.sh
+          # A release must never contain the STUB engine.
+          for f in native/prebuilt/arm64-v8a/libtinyasr.a native/prebuilt/include/tinyasr.h native/prebuilt/include/tinylid.h; do
+            if [ ! -s "$f" ]; then echo "Missing $f: refusing to build a STUB-engine release" >&2; exit 1; fi
+          done
+          # The crate has no third-party dependencies (see native/tinyasr.Cargo.lock); fail loudly if that ever changes
+          # so that the source bundle is extended with vendored crates.
+          if [ "$(grep -c '^\[\[package\]\]' native/tinyasr.Cargo.lock)" -ne 1 ]; then
+            echo "TinyASR now has dependencies: vendor them into the source bundle before releasing" >&2
+            exit 1
+          fi
+
+      - name: Build signed release APK
+        env:
+          KS_B64: ${{ secrets.OVOZ_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.OVOZ_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OVOZ_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.OVOZ_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KS_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "Required secret for $v is not set" >&2; exit 1; fi
+          done
+          if [ -e key.properties ]; then echo "key.properties must not exist in a release run" >&2; exit 1; fi
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "::add-mask::$KEY_ALIAS"
+          umask 077
+          ks="$RUNNER_TEMP/ovoz-release.jks"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KS_B64" | base64 -d > "$ks"
+          export KEYSTORE_FILE="$ks"
+          unset KS_B64
+          ./gradlew --no-daemon --stacktrace "-PspeechNdkVersion=$NDK_VERSION" \
+            :app:assembleRelease "-PverName=$VER_NAME" "-PverCode=$VER_CODE" 2>&1 | tee "$RUNNER_TEMP/gradle-release.log"
+
+      - name: Remove keystore (safety net)
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ovoz-release.jks"
+
+      - name: Verify signing certificate
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          out="$("$apksigner" verify --print-certs "$apk")"
+          # Print ONLY the certificate digest(s); never the full tool output.
+          digests="$(grep -E 'certificate SHA-256 digest:' <<<"$out" | sed -E 's/.*digest: *//' | tr -d ': ' | tr 'a-f' 'A-F')"
+          echo "Signer certificate SHA-256: $digests"
+          if [ "$(wc -l <<<"$digests")" -ne 1 ] || [ "$digests" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "Certificate does not match the expected release certificate" >&2
+            exit 1
+          fi
+
+      - name: Verify the APK contains the real engine
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          if grep -q 'engine: STUB' "$RUNNER_TEMP/gradle-release.log"; then
+            echo "Gradle reported the STUB engine: refusing to release" >&2
+            exit 1
+          fi
+          listing="$(unzip -l "$apk")"
+          if ! grep -q 'lib/arm64-v8a/libkabutar_speech.so' <<<"$listing"; then
+            echo "libkabutar_speech.so is missing from the APK: refusing to release a STUB-engine build" >&2
+            exit 1
+          fi
+          unzip -p "$apk" lib/arm64-v8a/libkabutar_speech.so > "$RUNNER_TEMP/libkabutar_speech.so"
+          if ! grep -aq 'Java_uz_oqkabutar_speech_engine_TinyAsrNative_load' "$RUNNER_TEMP/libkabutar_speech.so"; then
+            echo "libkabutar_speech.so does not export the TinyAsrNative JNI symbols" >&2
+            exit 1
+          fi
+
+      - name: Package release files and source bundle
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          name="kabutar-ovoz-${VER_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/$name"
+          # R8 mapping: needed to de-obfuscate crash reports of this exact build.
+          cp app/build/outputs/mapping/release/mapping.txt "dist/kabutar-ovoz-${VER_NAME}-mapping.txt"
+
+          # --- Corresponding Source (GPL-3.0 §6) ---
+          # 1) this repository at the tag (includes native/build_tinyasr.sh, native/tinyasr.Cargo.lock, LICENSE, ...)
+          git archive --format=tar.gz --prefix="kabutar-ovoz-${VER_NAME}/" \
+            -o "dist/kabutar-ovoz-${VER_NAME}-source.tar.gz" "$GITHUB_SHA"
+          # 2) the TinyASR source exactly as it was built (pinned commit + the Cargo.lock used)
+          pin="$(sed -n 's/^TINYASR_COMMIT="\([0-9a-f]\{40\}\)"$/\1/p' native/build_tinyasr.sh)"
+          [ -n "$pin" ] || { echo "cannot read TINYASR_COMMIT" >&2; exit 1; }
+          [ "$(git -C native/third_party/tinyasr rev-parse HEAD)" = "$pin" ]
+          tar --exclude=.git --sort=name --owner=0 --group=0 --numeric-owner \
+            -czf "dist/tinyasr-${pin:0:7}-source.tar.gz" -C native/third_party tinyasr
+          # 3) the license text and notices, as separate release assets
+          cp LICENSE "dist/LICENSE-GPL-3.0.txt"
+          cp NOTICE dist/NOTICE.txt
+          cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
+
+          cat > dist/SOURCE-OFFER.txt <<EOF
+          Kabutar Ovoz ${VER_NAME} is free software licensed under GPL-3.0-or-later (see LICENSE-GPL-3.0.txt).
+
+          Corresponding Source for this exact APK is attached to THIS release (GPL-3.0 section 6(d)):
+            kabutar-ovoz-${VER_NAME}-source.tar.gz   the app source at tag v${VER_NAME} (also: https://github.com/${GITHUB_REPOSITORY}/tree/v${VER_NAME}),
+                                                     including native/build_tinyasr.sh and native/tinyasr.Cargo.lock
+            tinyasr-${pin:0:7}-source.tar.gz         the TinyASR engine (GPL-3.0-or-later) at commit ${pin}
+                                                     (upstream: https://github.com/dkaraush/tinyasr); it has no third-party crates
+            LICENSE-GPL-3.0.txt, NOTICE.txt, THIRD_PARTY_NOTICES.md
+          Build: run native/build_tinyasr.sh, then ./gradlew :app:assembleRelease (README, "Build").
+
+          The same source is offered for at least three years from the date of this release for as long as this
+          release is distributed, on request through the Issues page of https://github.com/${GITHUB_REPOSITORY},
+          at no more than the cost of distribution.
+
+          You may rebuild and sign this app with your own key. That is allowed by the GPL, but Kabutar only trusts
+          builds signed with the certificate listed in the README.
+          EOF
+
+          (cd dist && sha256sum "$name" > "$name.sha256" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # 3. Draft release. No secrets here; always a draft (the owner publishes by hand).
+  # ---------------------------------------------------------------------------------------------------------------
+  release:
+    needs: [verify, sign]
+    if: needs.verify.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-files
+          path: dist
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # The tag must still point at the commit that was built and signed.
+          o="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')"
+          ty="${o% *}"; sh="${o#* }"
+          while [ "$ty" = "tag" ]; do
+            o="$(gh api "repos/$GH_REPO/git/tags/$sh" --jq '.object.type + " " + .object.sha')"
+            ty="${o% *}"; sh="${o#* }"
+          done
+          if [ "$sh" != "$GITHUB_SHA" ]; then echo "Tag $TAG moved ($sh != $GITHUB_SHA): refusing to release" >&2; exit 1; fi
+          gh release create "$TAG" --draft --verify-tag --target "$GITHUB_SHA" \
+            --title "Kabutar Ovoz ${TAG}" \
+            --notes "Signed release ${TAG} (DRAFT: review, then publish by hand). Verify the certificate fingerprint and sha256 as described in the README (Release section). Corresponding source and the GPL text are attached." \
+            dist/*
