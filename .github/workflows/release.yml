@@ -1,0 +1,215 @@
+name: Release
+
+# Tag v<major>.<minor>.<patch>  -> signed release build + DRAFT GitHub Release.
+# Manual run on a branch        -> dry run: debug-signed APK as an artifact, no secrets used, no release.
+# Manual run on a tag           -> same as a tag push; `publish: true` publishes the release instead of a draft.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the GitHub Release (default: leave it as a draft)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned: the NDK used for libkabutar_speech.so (JNI) and the CMake the project expects.
+  NDK_VERSION: "27.0.12077973"
+  CMAKE_VERSION: "3.22.1"
+  # SHA-256 of the ONLY certificate the Kabutar app trusts for this app (docs/PROTOCOL.md "Trust list v1" is for
+  # callers; this is our own signer). Compared normalised (no colons, upper case).
+  EXPECTED_CERT_SHA256: "8CE981CC85FC8762D35601466ECBA5454F785FAF973DD61EAC2602E50407E84D"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      release: ${{ steps.ver.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Derive version
+        id: ver
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then
+            if [[ ! "$REF_NAME" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              echo "Tag '$REF_NAME' is not v<major>.<minor>.<patch>" >&2
+              exit 1
+            fi
+            major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}; patch=${BASH_REMATCH[3]}
+            if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ] || [ "$major" -gt 200 ]; then
+              echo "minor/patch must be <= 99 and major <= 200 for versionCode" >&2
+              exit 1
+            fi
+            echo "version=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
+            echo "code=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-dryrun" >> "$GITHUB_OUTPUT"
+            echo "code=1" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;${{ env.NDK_VERSION }} cmake;${{ env.CMAKE_VERSION }}"
+
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache cargo and TinyASR build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+            native/third_party
+          # native/build_tinyasr.sh holds the TinyASR commit pin, so a pin change invalidates the cache.
+          key: tinyasr-${{ runner.os }}-${{ hashFiles('native/**', '!native/target/**', '!native/third_party/**', '!native/prebuilt/**') }}
+
+      - name: Build TinyASR (real engine)
+        run: |
+          set -euo pipefail
+          bash native/build_tinyasr.sh
+          # A release must never contain the STUB engine.
+          for f in native/prebuilt/arm64-v8a/libtinyasr.a native/prebuilt/include/tinyasr.h native/prebuilt/include/tinylid.h; do
+            if [ ! -s "$f" ]; then echo "Missing $f: refusing to build a STUB-engine release" >&2; exit 1; fi
+          done
+
+      - name: Write keystore
+        if: steps.ver.outputs.release == 'true'
+        env:
+          KS_B64: ${{ secrets.OVOZ_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.OVOZ_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.OVOZ_KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.OVOZ_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KS_B64 KS_PASS KS_ALIAS KS_KEYPASS; do
+            if [ -z "${!v}" ]; then echo "Required secret for $v is not set" >&2; exit 1; fi
+          done
+          echo "::add-mask::$KS_PASS"
+          echo "::add-mask::$KS_KEYPASS"
+          echo "::add-mask::$KS_ALIAS"
+          umask 077
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/ovoz-release.jks"
+          chmod 600 "$RUNNER_TEMP/ovoz-release.jks"
+          {
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/ovoz-release.jks"
+            echo "KEYSTORE_PASSWORD=$KS_PASS"
+            echo "KEY_ALIAS=$KS_ALIAS"
+            echo "KEY_PASSWORD=$KS_KEYPASS"
+          } >> "$GITHUB_ENV"
+
+      - name: Test and assemble
+        env:
+          VER_NAME: ${{ steps.ver.outputs.version }}
+          VER_CODE: ${{ steps.ver.outputs.code }}
+          IS_RELEASE: ${{ steps.ver.outputs.release }}
+        run: |
+          set -euo pipefail
+          extra=()
+          if [ "$IS_RELEASE" != "true" ]; then extra+=(-PallowDebugSigning); fi
+          ./gradlew --no-daemon --stacktrace "-PspeechNdkVersion=$NDK_VERSION" \
+            testDebugUnitTest testReleaseUnitTest assembleRelease \
+            "-PverName=$VER_NAME" "-PverCode=$VER_CODE" "${extra[@]}"
+
+      - name: Verify signing certificate
+        if: steps.ver.outputs.release == 'true'
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          out="$("$apksigner" verify --print-certs "$apk")"
+          # Print ONLY the certificate digest(s); never the full tool output.
+          digests="$(grep -E 'certificate SHA-256 digest:' <<<"$out" | sed -E 's/.*digest: *//' | tr -d ': ' | tr 'a-f' 'A-F')"
+          echo "Signer certificate SHA-256: $digests"
+          if [ "$(wc -l <<<"$digests")" -ne 1 ] || [ "$digests" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "Certificate does not match the expected release certificate" >&2
+            exit 1
+          fi
+
+      - name: Package release files
+        env:
+          VER_NAME: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          name="kabutar-ovoz-${VER_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/$name"
+          (cd dist && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
+          cat > dist/SOURCE-OFFER.txt <<EOF
+          Kabutar Ovoz ${VER_NAME} is free software licensed under GPL-3.0-or-later.
+
+          Source code of this app (the exact tag v${VER_NAME}):
+            https://github.com/${GITHUB_REPOSITORY}
+
+          This APK bundles the TinyASR speech engine (GPL-3.0-or-later), built from the pinned commit
+            27a9038d667b49350b529dfcadb45c210f98be75 of https://github.com/dkaraush/tinyasr
+          (see native/build_tinyasr.sh for the exact build).
+
+          Written offer: for three years from the date of this release, on request to the repository owner via
+          https://github.com/${GITHUB_REPOSITORY}/issues we will provide the complete corresponding source code
+          of this APK, including the TinyASR source and build scripts, at no more than the cost of distribution.
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+
+      - name: Remove keystore
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/ovoz-release.jks"
+          rm -f key.properties
+
+  release:
+    needs: build
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          flags=(--draft --title "Kabutar Ovoz ${TAG}" --notes "Signed release ${TAG}. Verify the certificate fingerprint and sha256 as described in the README (Release section).")
+          if [ "$PUBLISH" = "true" ]; then flags=(--title "Kabutar Ovoz ${TAG}" --notes "Signed release ${TAG}. Verify the certificate fingerprint and sha256 as described in the README (Release section)."); fi
+          gh release create "$TAG" "${flags[@]}" dist/*

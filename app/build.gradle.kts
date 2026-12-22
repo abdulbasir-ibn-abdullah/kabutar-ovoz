@@ -72,8 +72,9 @@ android {
         applicationId = "uz.oqkabutar.speech"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-prototype"
+        // Release workflow passes -PverCode / -PverName (derived from the git tag); defaults keep local builds unchanged.
+        versionCode = providers.gradleProperty("verCode").orNull?.toIntOrNull() ?: 1
+        versionName = providers.gradleProperty("verName").orNull?.takeIf { it.isNotBlank() } ?: "0.1.0-prototype"
         if (withTinyAsr) {
             ndk { abiFilters += "arm64-v8a" } // TinyASR hozircha faqat arm64 uchun yig'iladi
         }
@@ -119,7 +120,9 @@ android {
                 allowDebugSigning -> signingConfigs.getByName("debug")
                 else -> null // checked below: release tasks fail without credentials
             }
-            isMinifyEnabled = false // prototype: R8 later (needs JNI/AIDL keep rules)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

@@ -14,5 +14,9 @@
   uids denied, build fails if a production-signed debug build sets `-PspeechDevCallers`, per-uid denial log rate limit,
   `.pentest` no longer trusts the Play key, structural test that every AIDL method calls `CallerCheck.enforce`,
   backslash stripped from dev-callers property; "Known limits" notes the bind-without-permission behaviour.
+- Stage 4: `release.yml` (tag `v*` -> signed APK, cert-fingerprint check, sha256, SOURCE-OFFER, draft GitHub Release;
+  manual dry run), R8 enabled for release with keep rules (`app/proguard-rules.pro`), versionName/versionCode from
+  `-PverName/-PverCode`, README "Release" section. Verified locally: minifyReleaseWithR8 + assembleRelease (lint
+  skipped offline), unit tests. Not run: a real CI run, a minified build with the real engine on a device.
 
 Not yet done: see `PLAN.md`.

@@ -79,6 +79,36 @@ muhit o'zgaruvchilari `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PA
 debug kalit bilan. **Release build ma'lumotsiz XATO bilan to'xtaydi**; faqat sinov uchun `-PallowDebugSigning`.
 Ishlab chiqarish kaliti ochiq repoda emas, uni muallif alohida saqlaydi. `key.properties` va `*.jks` `.gitignore`da.
 
+## Release
+
+Releases are built and signed by `.github/workflows/release.yml` (the signing key never leaves GitHub Secrets).
+
+**Required repository secrets** (the owner uploads them; never commit or paste them anywhere):
+`OVOZ_KEYSTORE_B64` (the release keystore, `base64 -w0 release.jks`), `OVOZ_KEYSTORE_PASSWORD`, `OVOZ_KEY_ALIAS`,
+`OVOZ_KEY_PASSWORD`.
+
+**Cutting a release:** `git tag v0.2.0 && git push origin v0.2.0`. versionName = `0.2.0`, versionCode =
+`major*10000 + minor*100 + patch` (`20000`; minor/patch <= 99). The workflow builds the real TinyASR engine (it fails
+if `libtinyasr.a` is missing, so a STUB-engine release is impossible), runs the unit tests, builds the R8-minified
+release APK, checks the signer certificate and creates a **draft** GitHub Release with `kabutar-ovoz-<ver>.apk`, its
+`.sha256` and `SOURCE-OFFER.txt` (GPL-3.0 source offer). Review the draft and publish it by hand (or run the workflow
+manually on the tag with `publish: true`). A manual run on a branch is a dry run: debug-signed, no secrets, no release.
+
+**Verify a downloaded APK:**
+
+```bash
+sha256sum -c kabutar-ovoz-0.2.0.apk.sha256
+apksigner verify --print-certs kabutar-ovoz-0.2.0.apk | grep 'certificate SHA-256'
+# must equal 8C:E9:81:CC:85:FC:87:62:D3:56:01:46:6E:CB:A5:45:4F:78:5F:AF:97:3D:D6:1E:AC:26:02:E5:04:07:E8:4D
+```
+
+**Hosting the models:** `bash tools/fetch_models.sh <dir>` fetches the five TinyASR model files at the pinned commit,
+verifies both sha256 values and lays them out for a static HTTPS host (`docs/MODELS.md`; point
+`ModelCatalog.MODEL_BASE_URL` at it).
+
+The Kabutar app trusts only this certificate for the service (see `docs/PROTOCOL.md`, "Trust list v1" for the caller
+side); an APK signed with any other key will not be accepted by Kabutar.
+
 ## Telefonda sinash
 
 ```bash
