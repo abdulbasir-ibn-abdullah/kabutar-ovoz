@@ -15,8 +15,8 @@ plugins {
 //   2) environment variables: KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
 // Debug builds ALWAYS use the machine's debug key unless -PsignDebugWithShared is passed. A RELEASE build without credentials FAILS (never silently
 // signed with the debug key) unless -PallowDebugSigning is passed explicitly.
-// The service is protected by a signature-level permission, so the key you sign with decides which callers can
-// bind to it; the maintainer supplies the production key out-of-band (see README, "Signing").
+// The service is protected by a certificate allowlist checked per transaction (docs/PROTOCOL.md "Trust list v1");
+// the app has its OWN release key, supplied by the maintainer out-of-band (see README, "Signing").
 data class KeySource(val storeFile: File, val storePassword: String?, val keyAlias: String?, val keyPassword: String?)
 
 fun loadKeySource(): KeySource? {
@@ -104,6 +104,9 @@ android {
 
     buildTypes {
         getByName("debug") {
+            // Debug-only extra trusted callers: -PspeechDevCallers=pkg:SHA256,pkg:SHA256. Release never gets this field.
+            val dev = providers.gradleProperty("speechDevCallers").orNull.orEmpty().replace("\"", "")
+            buildConfigField("String", "DEV_CALLERS", "\"$dev\"")
             if (keySource != null && signDebugWithShared) signingConfig = signingConfigs.getByName("shared")
         }
         getByName("release") {
@@ -118,6 +121,7 @@ android {
 
     buildFeatures {
         aidl = true // ISpeechService (public AIDL contract, docs/PROTOCOL.md)
+        buildConfig = true
     }
 
     compileOptions {

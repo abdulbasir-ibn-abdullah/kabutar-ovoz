@@ -13,8 +13,6 @@
     <string name="status_failed">Could not recognize</string>
     <string name="status_mic_error">Could not open the microphone</string>
     <string name="status_no_permission">Microphone permission denied</string>
-    <string name="perm_transcribe_label">Speech to text (Kabutar)</string>
-    <string name="perm_transcribe_desc">Lets an app signed with the same key transcribe audio files on this phone.</string>
     <string name="model_button">Language model</string>
     <string name="model_title">Which language do you speak? The model downloads once</string>
     <string name="model_item">%1$s (~%2$d MB)</string>

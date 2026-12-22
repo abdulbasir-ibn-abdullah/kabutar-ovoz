@@ -16,7 +16,8 @@ import android.os.ParcelFileDescriptor;
 
 interface ISpeechService {
     // 1 (FIRST_CALL_TRANSACTION + 0): interfeys versiyasi. 1 — faqat transcribe; 2 — jonli sessiya (startStream...);
-    //    3 — setStreamOptions (yozish davomida til/yozuv tanlovi).
+    //    3 — setStreamOptions (yozish davomida til/yozuv tanlovi); 4 — sertifikat ruxsat ro'yxati (har tranzaksiya,
+    //    apiVersion ham) + sessiyani faqat boshlagan uid boshqaradi + transcribe URI provayderi chaqiruvchiniki bo'lishi shart.
     int apiVersion();
 
     // 2 (FIRST_CALL_TRANSACTION + 1): audio faylni matnga o'giradi (sinxron, chaqiruvchi fon oqimida chaqirsin).
@@ -26,7 +27,7 @@ interface ISpeechService {
     //   {"ok":true,"text":"...","engine":"stub","audio_ms":1234,"decode_ms":12,"recognize_ms":5,"total_ms":20,"peak_db":-12.5}
     //   {"ok":false,"error":"<kod>"}   kodlar: bad_uri, unreadable, no_audio_track, too_long (>5 daqiqa), decode_failed,
     //                                   engine_not_ready, engine_failed, busy
-    // Ruxsatsiz chaqiruvchiga SecurityException qaytadi.
+    // Ruxsatsiz chaqiruvchiga SecurityException("caller_not_allowed") qaytadi.
     String transcribe(in Uri audio, String language);
 
     // --- apiVersion >= 2: jonli sessiya ---

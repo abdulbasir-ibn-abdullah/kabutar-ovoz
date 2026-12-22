@@ -27,7 +27,7 @@ jobs:
       # The real TinyASR engine (Rust build) is intentionally skipped in CI: the app is built with the STUB engine,
       # which is enough to compile the sources and run the JVM unit tests.
       - name: Unit tests
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:testReleaseUnitTest
       - name: Debug APK
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
       - uses: actions/upload-artifact@v4

@@ -29,6 +29,7 @@ class LiveStream(
     private val ctx: Context,
     private val pfd: ParcelFileDescriptor,
     private val callbackBinder: IBinder,
+    val ownerUid: Int,
     private val onDone: (LiveStream) -> Unit,
 ) {
     companion object {

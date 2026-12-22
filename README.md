@@ -7,8 +7,8 @@ used once, to download language models.
 - **Live mode:** press "speak" and text is typed at the cursor in real time; the language (Uzbek / Russian /
   English) is re-detected at every pause; Uzbek can be written in Latin, the new Latin (2027) or Cyrillic.
 - **Service for other apps:** an AIDL service (`ISpeechService`) lets other apps send audio and receive text. The full
-  contract is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Only trusted callers may bind (signature permission; a
-  certificate allowlist is planned, see [`docs/PLAN.md`](docs/PLAN.md)).
+  contract is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Only trusted callers are served: a certificate allowlist
+  ("Trust list v1") is checked on every call.
 - **Models:** downloaded on first use from a host defined by a build-time constant; layout and self-hosting in
   [`docs/MODELS.md`](docs/MODELS.md).
 
@@ -45,9 +45,8 @@ modelini bir marta yuklash uchun.
   o'sha joyga qo'yib (so'zni belgilab) qayta aytish mumkin. "Nusxalash", "Tozalash", "Sozlamalar" (til modellari,
   o'zbek yozuvi lotin/kirill/aralash, mikrofon manbai).
 - **Boshqa ilovalar uchun servis:** `ISpeechService` (AIDL, `app/src/main/aidl/...`): audio `content://` URI kiradi, JSON
-  matn chiqadi; jonli sessiya pipe orqali. To'liq shartnoma — `docs/PROTOCOL.md`. Ulanish faqat
-  `uz.oqkabutar.speech.permission.TRANSCRIBE` (`protectionLevel="signature"`) bilan; ruxsat berilgan chaqiruvchilar
-  sertifikat ro'yxati bo'yicha belgilanadi (reja: `docs/PLAN.md`).
+  matn chiqadi; jonli sessiya pipe orqali. To'liq shartnoma — `docs/PROTOCOL.md`. Har chaqiruv
+  sertifikat ruxsat ro'yxati bo'yicha tekshiriladi (`docs/PROTOCOL.md`, "Trust list v1").
 - **Dvigatel:** [TinyASR](https://github.com/dkaraush/tinyasr) (GPL-3.0; `uz` modeli: en, uz-Latn, uz-Latin-Russian,
   uz-Cyrl). Native kutubxona yig'ilmagan build — **STUB** (doim sinov matni, `[STUB] ...`).
 - **Model:** birinchi ishga tushishda til so'raladi va `ModelCatalog.MODEL_BASE_URL` dan bir marta yuklanadi
