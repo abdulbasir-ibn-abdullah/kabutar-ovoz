@@ -64,7 +64,9 @@ object SpeechPrefs {
         if (android.os.Build.VERSION.SDK_INT >= 33) return base
         val lang = uiLang(base)
         if (lang.isEmpty()) return base
-        val conf = android.content.res.Configuration(base.resources.configuration)
+        // Faqat til almashtiriladi: to'liq nusxa tungi rejim, yo'nalish va h.k.ni ham qotirib qo'yardi.
+        val conf = android.content.res.Configuration()
+        conf.fontScale = 0f // 0 — "belgilanmagan"; standart 1.0 foydalanuvchi shrift o'lchamini bosib ketardi
         conf.setLocale(java.util.Locale(lang))
         return base.createConfigurationContext(conf)
     }

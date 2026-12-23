@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import uz.oqkabutar.speech.R
 import uz.oqkabutar.speech.audio.MicStream
+import uz.oqkabutar.speech.audio.PendingLimit
 import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.engine.ModelHub
@@ -38,7 +39,8 @@ class VoiceSession(
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var mic: MicStream? = null
-    private var cancelled = false // asosiy oqim
+    @Volatile private var cancelled = false // asosiy oqimda yoziladi, mikrofon/worker oqimida o'qiladi
+    private val pending = PendingLimit(MAX_PENDING)
     private var stopping = false
     private var endNote = 0
 
@@ -74,12 +76,11 @@ class VoiceSession(
         }
         val m = MicStream(
             source = SpeechPrefs.audioSource(app),
-            onChunk = { chunk -> ModelHub.worker.execute { push(chunk) } },
+            onChunk = { chunk -> enqueue(chunk) },
             onEnd = { end ->
                 if (end != MicStream.End.STOPPED) {
                     main.post {
-                        endNote = if (end == MicStream.End.LIMIT) R.string.ime_status_limit else R.string.ime_status_mic_error
-                        stop()
+                        stop(if (end == MicStream.End.LIMIT) R.string.ime_status_limit else R.string.ime_status_mic_error)
                     }
                 }
             },
@@ -93,9 +94,10 @@ class VoiceSession(
     }
 
     /** Foydalanuvchi to'xtatdi: oxirgi so'zlar yakunlanadi, so'ng [Listener.onEnded]. */
-    fun stop() {
+    fun stop(note: Int = 0) {
         if (cancelled || stopping) return
         stopping = true
+        endNote = note
         val m = mic
         thread(name = "speech-ime-stop") {
             m?.stop() // hamma bo'lak worker navbatiga tushib bo'lguncha kutadi
@@ -149,7 +151,21 @@ class VoiceSession(
         }
     }
 
+    /** Mikrofon oqimida. Navbat to'lsa sessiya tugaydi. */
+    private fun enqueue(chunk: FloatArray) {
+        if (cancelled) return
+        if (!pending.tryEnter()) {
+            fail(R.string.ime_status_too_slow)
+            return
+        }
+        ModelHub.worker.execute {
+            pending.leave()
+            push(chunk)
+        }
+    }
+
     private fun push(chunk: FloatArray) {
+        if (cancelled) return // bekor qilingan — navbatdagi ovoz tanilmaydi
         val r = rec ?: return
         try {
             r.push(chunk)
@@ -183,5 +199,6 @@ class VoiceSession(
 
     private companion object {
         const val TAG = "KabutarSpeech"
+        const val MAX_PENDING = 50 // ~16 s orqada qolsa
     }
 }

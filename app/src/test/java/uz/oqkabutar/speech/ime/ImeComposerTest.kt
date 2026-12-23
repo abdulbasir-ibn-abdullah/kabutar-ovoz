@@ -184,4 +184,61 @@ class ImeComposerTest {
         c.commit(0, "salom.")
         assertEquals("Salom.", e.toString())
     }
+
+    private fun FakeEditor.appClears() { sb.setLength(0); userCursor(0); c0 = -1; c1 = -1 }
+
+    @Test fun appClearingCommittedTextIsDetected() {
+        val e = FakeEditor()
+        val c = ImeComposer(e)
+        c.commit(0, "salom")
+        assertEquals(false, c.clearedByApp(5, 5))
+        e.appClears()
+        assertEquals(true, c.clearedByApp(0, 0))
+    }
+
+    @Test fun appClearingComposingTextIsDetected() {
+        val e = FakeEditor()
+        val c = ImeComposer(e)
+        c.partial(0, "salom")
+        e.appClears()
+        assertEquals(true, c.clearedByApp(0, 0))
+    }
+
+    @Test fun emptyFieldBeforeAnyTextIsNotAClear() {
+        assertEquals(false, ImeComposer(FakeEditor()).clearedByApp(0, 0))
+    }
+
+    @Test fun cursorAtStartOfNonEmptyFieldIsNotAClear() {
+        val e = FakeEditor()
+        val c = ImeComposer(e)
+        c.commit(0, "salom")
+        e.userCursor(0)
+        assertEquals(false, c.clearedByApp(0, 0))
+    }
+
+    @Test fun removingOwnComposingTextIsNotAClear() {
+        val e = FakeEditor()
+        val c = ImeComposer(e)
+        c.partial(0, "xato")
+        c.partial(0, "")
+        assertEquals(false, c.clearedByApp(0, 0))
+    }
+
+    @Test fun keyboardBackspaceThatEmptiesTheFieldIsNotAClear() {
+        val e = FakeEditor()
+        val c = ImeComposer(e)
+        c.commit(0, "a")
+        c.beforeDelete()
+        e.appClears()
+        assertEquals(false, c.clearedByApp(0, 0))
+    }
+
+    @Test fun backspaceThatLeavesTextKeepsClearDetection() {
+        val e = FakeEditor()
+        val c = ImeComposer(e)
+        c.commit(0, "salom")
+        c.beforeDelete()
+        e.appClears() // keyin ilova "Yuborish" bilan tozaladi
+        assertEquals(true, c.clearedByApp(0, 0))
+    }
 }

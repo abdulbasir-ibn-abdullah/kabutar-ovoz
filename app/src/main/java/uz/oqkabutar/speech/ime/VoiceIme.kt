@@ -53,6 +53,16 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
     private var stopping = false
     private var listeningLang = ""
     private var listeningAuto = false
+    private var speech = SpeechActivity()
+    private lateinit var ui: Context // tanlangan interfeys tilidagi resurslar
+    private var viewLang = ""
+
+    private val silence = Runnable {
+        val s = session ?: return@Runnable
+        if (stopping) return@Runnable
+        beginStopping()
+        s.stop(R.string.ime_status_silence)
+    }
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) = dropSession()
@@ -63,10 +73,6 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
             backspace()
             main.postDelayed(this, REPEAT_MS)
         }
-    }
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(SpeechPrefs.localized(newBase))
     }
 
     override fun onCreate() {
@@ -82,7 +88,9 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
 
     @SuppressLint("InflateParams", "ClickableViewAccessibility")
     override fun onCreateInputView(): View {
-        val v = ContextThemeWrapper(this, R.style.AppTheme).let { View.inflate(it, R.layout.ime_voice, null) }
+        ui = SpeechPrefs.localized(this)
+        viewLang = SpeechPrefs.uiLang(this)
+        val v = View.inflate(ContextThemeWrapper(ui, R.style.AppTheme), R.layout.ime_voice, null)
         status = v.findViewById(R.id.ime_status)
         actionButton = v.findViewById(R.id.ime_action)
         langButton = v.findViewById(R.id.ime_lang)
@@ -113,6 +121,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
             }
         }
         root = v
+        v.keepScreenOn = session != null
         showIdle()
         return v
     }
@@ -129,7 +138,8 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        showIdle()
+        // Ilovada interfeys tili o'zgargan bo'lsa klaviatura qayta chiziladi.
+        if (root != null && SpeechPrefs.uiLang(this) != viewLang) setInputView(onCreateInputView()) else showIdle()
     }
 
     override fun onFinishInput() {
@@ -156,6 +166,11 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Ilovaning o'z "Yuborish" tugmasi maydonni tozaladi: mikrofon yoqiq qolmasin.
+        if (composer?.clearedByApp(newSelStart, newSelEnd) == true) {
+            dropSession()
+            return
+        }
         composer?.onSelectionUpdate(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
     }
 
@@ -170,6 +185,8 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
     }
 
     private fun clearSession() {
+        main.removeCallbacks(silence)
+        root?.keepScreenOn = false
         session = null
         composer = null
         editor = null
@@ -181,9 +198,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
     private fun onMic() {
         session?.let {
             if (!stopping) {
-                stopping = true
-                micButton.isEnabled = false
-                status.setText(R.string.ime_status_finishing)
+                beginStopping()
                 it.stop()
             }
             return
@@ -210,6 +225,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
         // TYPE_NULL maydon composing'ni bilmaydi — faqat yakuniy matn yoziladi.
         composer = ImeComposer(e, partials = info.inputType != InputType.TYPE_NULL)
         listeningLang = ""
+        speech = SpeechActivity()
         if (!s.start(lang())) {
             clearSession()
             showIdle()
@@ -217,7 +233,20 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
             return
         }
         micButton.setText(R.string.ime_mic_stop)
-        status.setText(R.string.ime_status_listening)
+        status.setText(R.string.ime_status_preparing) // model yuklanguncha
+        root?.keepScreenOn = true
+    }
+
+    private fun beginStopping() {
+        stopping = true
+        main.removeCallbacks(silence)
+        micButton.isEnabled = false
+        status.setText(R.string.ime_status_finishing)
+    }
+
+    private fun restartSilenceTimer() {
+        main.removeCallbacks(silence)
+        if (!stopping) main.postDelayed(silence, SILENCE_MS)
     }
 
     override fun onStarted(session: VoiceSession, lang: String, auto: Boolean) {
@@ -225,11 +254,13 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
         listeningLang = lang
         listeningAuto = auto
         showListening()
+        restartSilenceTimer()
     }
 
     override fun onEvent(session: VoiceSession, event: LiveEvent) {
         if (session !== this.session) return
         val c = composer ?: return
+        if (speech.isSpeech(event)) restartSilenceTimer()
         when (event) {
             is LiveEvent.Partial -> editor?.batch { c.partial(event.segment, event.text) }
             is LiveEvent.Commit -> editor?.batch { c.commit(event.segment, event.text) }
@@ -238,7 +269,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
                 listeningAuto = lang() == VoiceChoices.AUTO
                 showListening()
             }
-            is LiveEvent.PackMissing -> status.text = getString(R.string.ime_status_pack_missing, langLabel(event.lang))
+            is LiveEvent.PackMissing -> status.text = ui.getString(R.string.ime_status_pack_missing, langLabel(event.lang))
         }
     }
 
@@ -268,7 +299,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
 
     private fun backspace() {
         val ic = currentInputConnection ?: return
-        composer?.detach()
+        composer?.beforeDelete()
         if (ic.getSelectedText(0).isNullOrEmpty()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) else ic.commitText("", 1)
     }
 
@@ -350,14 +381,14 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
     private fun showListening() {
         if (stopping || listeningLang.isEmpty()) return
         val res = if (listeningAuto) R.string.ime_status_listening_auto else R.string.ime_status_listening_lang
-        status.text = getString(res, langLabel(listeningLang))
+        status.text = ui.getString(res, langLabel(listeningLang))
     }
 
     private fun enterLabel(info: EditorInfo?): CharSequence {
         val key = info?.let { InputFields.enterKey(it.imeOptions, it.actionLabel, it.actionId) }
         if (key !is EnterKey.Action) return "⏎"
         info.actionLabel?.let { return it }
-        return getString(
+        return ui.getString(
             when (key.id) {
                 EditorInfo.IME_ACTION_GO -> R.string.ime_enter_go
                 EditorInfo.IME_ACTION_SEARCH -> R.string.ime_enter_search
@@ -370,11 +401,11 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
     }
 
     private fun langLabel(lang: String): String = when (lang) {
-        VoiceChoices.AUTO -> getString(R.string.ime_lang_auto)
+        VoiceChoices.AUTO -> ui.getString(R.string.ime_lang_auto)
         else -> lang.uppercase()
     }
 
-    private fun scriptLabel(script: String): String = getString(
+    private fun scriptLabel(script: String): String = ui.getString(
         when (script) {
             SpeechPrefs.SCRIPT_CYRL -> R.string.ime_script_cyrl
             SpeechPrefs.SCRIPT_MIXED -> R.string.ime_script_mixed
@@ -397,5 +428,6 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
         const val KEY_LANG = "lang"
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 50L
+        const val SILENCE_MS = 60_000L
     }
 }

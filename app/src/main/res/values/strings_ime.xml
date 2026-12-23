@@ -21,7 +21,6 @@
     <string name="ime_enter_previous">Back</string>
     <string name="ime_enter_done">Done</string>
     <string name="ime_status_ready">Ready. Audio never leaves the phone.</string>
-    <string name="ime_status_listening">Listening… tap again to finish</string>
     <string name="ime_status_listening_auto">Listening · %1$s · auto</string>
     <string name="ime_status_listening_lang">Listening · %1$s</string>
     <string name="ime_status_finishing">Finishing…</string>
@@ -47,4 +46,8 @@
     <string name="ime_btn_select">Choose keyboard</string>
     <string name="ime_step_done">✓ Done</string>
     <string name="ime_step_todo">Not done yet</string>
+    <string name="ime_status_preparing">Preparing…</string>
+    <string name="ime_status_too_slow">The phone is too slow for live recognition</string>
+    <string name="ime_status_silence">Stopped after a minute of silence</string>
+    <string name="ime_mic_blocked">Permission is blocked. Tap the button again to open app settings</string>
 </resources>
