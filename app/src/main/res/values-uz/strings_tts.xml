@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tts_open">🔊 Matnni o\'qib berish</string>
+    <string name="tts_title">Matnni ovozda o\'qish</string>
+    <string name="tts_hint">O\'zbekcha matnni shu yerga yozing yoki qo\'ying (lotin yoki kirill)</string>
+    <string name="tts_play">▶ Tinglash</string>
+    <string name="tts_stop">⏹ To\'xtatish</string>
+    <string name="tts_paste">Qo\'yish</string>
+    <string name="tts_clear">Tozalash</string>
+    <string name="tts_voice">Ovoz</string>
+    <string name="tts_ready">Tayyor. Matn telefondan chiqmaydi.</string>
+    <string name="tts_preparing">Ovoz tayyorlanmoqda…</string>
+    <string name="tts_speaking">O\'qilmoqda…</string>
+    <string name="tts_no_voice">Avval o\'zbekcha ovozni yuklab oling (bir marta, %1$d MB). Keyin internetsiz ishlaydi.</string>
+    <string name="tts_unavailable">Ilovaning bu nusxasida ovoz dvigateli yo\'q.</string>
+    <string name="tts_nothing">O\'qish uchun matn yo\'q</string>
+    <string name="tts_too_long">Faqat birinchi %1$d ta belgi qoldirildi</string>
+    <string name="tts_failed">Matnni o\'qib bo\'lmadi: %1$s</string>
+    <string name="tts_voice_title">O\'zbekcha ovoz</string>
+    <string name="tts_download">Yuklab olish (%1$d MB)</string>
+    <string name="tts_from_file">Fayldan o\'rnatish</string>
+    <string name="tts_delete">Ovozni o\'chirish</string>
+    <string name="tts_downloading">Ovoz yuklanmoqda… %1$d%%</string>
+    <string name="tts_importing">Fayl tekshirilmoqda…</string>
+    <string name="tts_install_failed">Ovoz o\'rnatilmadi: %1$s</string>
+    <string name="tts_no_space">telefonda bo\'sh joy yetarli emas</string>
+    <string name="tts_no_network">internet aloqasi yo\'q</string>
+    <string name="tts_unknown_file">bu fayl ilovaning shu versiyasidagi ovoz emas</string>
+</resources>

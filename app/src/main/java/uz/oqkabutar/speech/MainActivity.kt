@@ -33,6 +33,7 @@ import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.ModelPack
 import uz.oqkabutar.speech.model.SpeechPrefs
+import uz.oqkabutar.speech.tts.TtsActivity
 import kotlin.concurrent.thread
 
 /**
@@ -97,6 +98,7 @@ class MainActivity : Activity() {
         micButton.setOnClickListener { onMicPressed() }
         settingsButton.setOnClickListener { showSettings() }
         copyButton.setOnClickListener { copyText() }
+        findViewById<Button>(R.id.tts_button).setOnClickListener { startActivity(Intent(this, TtsActivity::class.java)) }
         clearButton.setOnClickListener {
             inserter.end()
             editor.setText("")

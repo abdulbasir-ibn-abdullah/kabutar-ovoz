@@ -58,6 +58,13 @@
     </LinearLayout>
 
     <Button
+        android:id="@+id/tts_button"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/tts_open" />
+
+    <Button
         android:id="@+id/mic_button"
         android:layout_width="match_parent"
         android:layout_height="72dp"
