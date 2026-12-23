@@ -27,10 +27,11 @@ Base URL: `ModelCatalog.VOICE_BASE_URL`:
 |---|---|---|
 | `uz_UZ-cv30fd02-medium.onnx.gz` | Uzbek Piper voice, 63,221,984 bytes (58 MB compressed) | `17f58be9ccfdb33330a7cee6ebb4729458779f62fe030f8d1147f6135ba65e27` |
 
-It is downloaded only when the user asks for it on the text-to-speech screen. This is the ONLY file to host: the voice
+It is downloaded only when the user asks for it on the text-to-speech screen. Host exactly two files: this one and
+`MODEL_CARD.txt` (the app does not read it, but it carries the required CC BY 4.0 attribution). The voice
 config (`.onnx.json`) and the espeak-ng pronunciation data are inside the APK, because they must match the app's native
 library. Prepare the file with `bash tools/pack_voice.sh <uz_UZ-cv30fd02-medium.onnx> <target-dir>` (checks the sha256,
-compresses, sets 0755/0644; uploads nothing) and copy it to the directory above. Any gzip of the right file works: the
+compresses, adds `MODEL_CARD.txt`, sets 0755/0644; uploads nothing) and copy both files to the directory above. Any gzip of the right file works: the
 app checks only the decompressed content.
 
 The authoritative checksums are the constants in `app/src/main/java/uz/oqkabutar/speech/model/ModelCatalog.kt`.

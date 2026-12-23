@@ -39,6 +39,27 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Text-to-speech engine
+Built by `native/build_piper.sh` from pinned sources; part of every APK that includes text-to-speech. The full license
+texts are inside the APK (`assets/licenses/`) and every release has the source archives attached.
+
+- **libpiper** ([piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) 1.9.2, commit
+  `d38c23a6bfcd8f35341a01f44136883a622402bd`) - GPL-3.0-or-later. Compiled unmodified, without its Japanese part. It
+  contains JSON for Modern C++ (MIT, Copyright (c) 2013-2022 Niels Lohmann) and uni-algo (public domain or MIT).
+- **espeak-ng** (https://github.com/espeak-ng/espeak-ng, commit `212928b394a96e8fd2096616bfd54e17845c48f6`) -
+  GPL-3.0-or-later; its ucd-tools part includes Unicode data (Unicode license, `espeak-ng-COPYING.UCD.txt`).
+  **Modified:** five `ipa` lines are removed from `phsource/ph_kyrgyz` so that Uzbek "ch" is pronounced correctly
+  (the same change as piper1-gpl#400). The Uzbek and English pronunciation data in the APK is compiled from this source.
+- **ONNX Runtime** 1.22.0 (https://github.com/microsoft/onnxruntime, commit
+  `f217402897f40ebba457e2421bc0a4702771968e`) - MIT, Copyright (c) Microsoft Corporation. Microsoft's unmodified
+  `libonnxruntime.so` from Maven Central; notices of its own dependencies: `onnxruntime-ThirdPartyNotices.txt`.
+
+## Uzbek voice `uz_UZ-cv30fd02-medium` (downloaded by the user, not in the APK; its config file is)
+- Piper voice trained on Mozilla Common Voice 27.0 (Uzbek, recordings of one contributor, CC0 1.0), fine-tuned from
+  Piper's `hifi_tts_92` voice, which was trained on the Hi-Fi Multi-Speaker English TTS Dataset (Evelina Bakhturina,
+  Vitaly Lavrukhin, Boris Ginsburg, Yang Zhang; https://www.openslr.org/109/), CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Model card: `assets/licenses/uz_UZ-cv30fd02-medium-MODEL_CARD.txt`.
+
 ## Build-time / platform dependencies
 - Android Gradle Plugin, Kotlin Gradle plugin and Kotlin standard library, AndroidX/Android platform libraries
   pulled in by them: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
