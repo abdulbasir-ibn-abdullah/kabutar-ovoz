@@ -58,3 +58,7 @@ Open (unverified): if Android ever reports two current signers for Play's post-q
   restores the layout padding that `fitsSystemWindows` replaced; language split disabled in the bundle.
 - `PLAY.md`: listing, release notes, Data safety, privacy policy draft, signing decision.
 - Checked on the PC only (tests, debug-signed release build). NOT run: real CI, any phone or emulator.
+
+## v0.2.0 released (2026-12-23)
+
+Signed APK and AAB built by CI, published, served from the site. On an A25 with Kabutar 1.2.2 from Play, Kabutar shows the speech app as ready. Not tested: real dictation, sound quality, TTS during a call, API 24-27.
