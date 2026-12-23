@@ -20,4 +20,14 @@
   skipped offline), unit tests. Not run: a real CI run, a minified build with the real engine on a device.
 - **Trust list fix (2026-12-22):** replaced the unverified guessed Play App Signing SHA-256 with the real one read from Play Console > App integrity; the guess is removed everywhere; tests assert it is untrusted and that `.pentest` stays upload-key only.
 
+- **Voice keyboard (IME), not yet tried on a phone:** `ime/VoiceIme` (mic, Auto/UZ/RU/EN, Uzbek script, "Keyboard"
+  button back to the previous keyboard, space, backspace with repeat, enter following the editor action), partial text
+  as composing text, no recording in password fields, recording stops on hide / screen off / field change; setup screen
+  `ime/VoiceSetupActivity`. App screen, AIDL live stream and keyboard share one engine lease (`EngineLease`), so
+  `startStream` also answers `busy` while the app or the keyboard is recording. Spacing rules moved to `live/TextJoin`.
+  Covered by JVM tests only (text state machine, password detection, enter action, lease, cycles).
+  - Voice-subtype jump from another keyboard's mic key (`res/xml/method.xml`), **expectation only, unverified**: may
+    work with HeliBoard, OpenBoard and AOSP-based keyboards; not expected with Gboard, Samsung Keyboard or SwiftKey,
+    which use their own voice input.
+
 Not yet done: see `PLAN.md`.
