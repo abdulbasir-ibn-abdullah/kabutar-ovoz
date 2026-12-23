@@ -69,6 +69,10 @@ val signDebugWithShared = providers.gradleProperty("signDebugWithShared").isPres
 val tinyAsrPrebuilt = rootProject.file("native/prebuilt/arm64-v8a/libtinyasr.a")
 val withTinyAsr = tinyAsrPrebuilt.exists()
 
+// --- Text-to-speech (Piper): only when native/build_piper.sh has been run; otherwise the TTS screen says so ---
+val ttsPrebuilt = rootProject.file("native/prebuilt-tts")
+val withTts = ttsPrebuilt.resolve("jniLibs/arm64-v8a/libkabutar_tts.so").exists()
+
 android {
     namespace = "uz.oqkabutar.speech"
     compileSdk = 35
@@ -80,8 +84,8 @@ android {
         // Release workflow passes -PverCode / -PverName (derived from the git tag); defaults keep local builds unchanged.
         versionCode = providers.gradleProperty("verCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("verName").orNull?.takeIf { it.isNotBlank() } ?: "0.1.0-prototype"
-        if (withTinyAsr) {
-            ndk { abiFilters += "arm64-v8a" } // TinyASR hozircha faqat arm64 uchun yig'iladi
+        if (withTinyAsr || withTts) {
+            ndk { abiFilters += "arm64-v8a" } // ikkala native dvigatel ham hozircha faqat arm64 uchun yig'iladi
         }
     }
 
@@ -95,6 +99,15 @@ android {
                 version = "3.22.1"
             }
         }
+    }
+
+    if (withTts) {
+        sourceSets.getByName("main") {
+            jniLibs.srcDir(ttsPrebuilt.resolve("jniLibs"))
+            assets.srcDir(ttsPrebuilt.resolve("assets"))
+        }
+        // Already stripped (build_piper.sh) or shipped unmodified (ONNX Runtime): package byte for byte, release.yml checks it.
+        packaging.jniLibs.keepDebugSymbols += setOf("**/libkabutar_tts.so", "**/libonnxruntime.so")
     }
 
     signingConfigs {
@@ -146,6 +159,7 @@ kotlin {
 }
 
 println("kabutar-ovoz engine: " + if (withTinyAsr) "TinyASR (native/prebuilt)" else "STUB (native/build_tinyasr.sh not run)")
+println("kabutar-ovoz tts: " + if (withTts) "Piper (native/prebuilt-tts)" else "NONE (native/build_piper.sh not run)")
 println(
     "kabutar-ovoz signing: " + (keySource?.let { "key.properties/env (${it.storeFile.name})" }
         ?: if (allowDebugSigning) "debug key (-PallowDebugSigning)" else "debug key for debug builds only; release requires credentials")

@@ -76,6 +76,9 @@ jobs:
       - name: Build TinyASR (dry run)
         if: steps.ver.outputs.release != 'true'
         run: bash native/build_tinyasr.sh
+      - name: Build Piper TTS (dry run)
+        if: steps.ver.outputs.release != 'true'
+        run: bash native/build_piper.sh
       - name: Assemble debug-signed APK (dry run)
         if: steps.ver.outputs.release != 'true'
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease -PallowDebugSigning
@@ -121,7 +124,7 @@ jobs:
       - name: Build TinyASR (real engine)
         run: |
           set -euo pipefail
-          for d in native/third_party native/target native/prebuilt; do
+          for d in native/third_party native/target native/prebuilt native/target-tts native/prebuilt-tts; do
             if [ -e "$d" ]; then echo "$d exists before the build: release builds start from a clean checkout" >&2; exit 1; fi
           done
           bash native/build_tinyasr.sh
@@ -135,6 +138,15 @@ jobs:
             echo "TinyASR now has dependencies: vendor them into the source bundle before releasing" >&2
             exit 1
           fi
+
+      # Pinned commits/sha256 inside the script; it refuses to finish if Uzbek "ch" is not pronounced as tʃ.
+      - name: Build Piper TTS (real engine)
+        run: |
+          set -euo pipefail
+          bash native/build_piper.sh
+          for f in jniLibs/arm64-v8a/libkabutar_tts.so jniLibs/arm64-v8a/libonnxruntime.so assets/tts/espeak-ng-data/uz_dict; do
+            if [ ! -s "native/prebuilt-tts/$f" ]; then echo "Missing $f: refusing to release without text-to-speech" >&2; exit 1; fi
+          done
 
       - name: Build signed release APK
         env:
@@ -196,6 +208,18 @@ jobs:
             echo "libkabutar_speech.so does not export the TinyAsrNative JNI symbols" >&2
             exit 1
           fi
+          # Text-to-speech: the libraries, the pronunciation data and the license texts must be the ones just built.
+          for f in lib/arm64-v8a/libkabutar_tts.so lib/arm64-v8a/libonnxruntime.so; do
+            unzip -p "$apk" "$f" | cmp - "native/prebuilt-tts/jniLibs/${f#lib/}"
+          done
+          for f in tts/espeak-ng-data/uz_dict tts/espeak-ng-data/phonindex licenses/onnxruntime-ThirdPartyNotices.txt; do
+            unzip -p "$apk" "assets/$f" | cmp - "native/prebuilt-tts/assets/$f"
+          done
+          unzip -p "$apk" lib/arm64-v8a/libkabutar_tts.so > "$RUNNER_TEMP/libkabutar_tts.so"
+          if ! grep -aq 'Java_uz_oqkabutar_speech_tts_TtsNative_load' "$RUNNER_TEMP/libkabutar_tts.so"; then
+            echo "libkabutar_tts.so does not export the TtsNative JNI symbols" >&2
+            exit 1
+          fi
 
       - name: Package release files and source bundle
         run: |
@@ -216,7 +240,9 @@ jobs:
           [ "$(git -C native/third_party/tinyasr rev-parse HEAD)" = "$pin" ]
           tar --exclude=.git --sort=name --owner=0 --group=0 --numeric-owner \
             -czf "dist/tinyasr-${pin:0:7}-source.tar.gz" -C native/third_party tinyasr
-          # 3) the license text and notices, as separate release assets
+          # 3) the text-to-speech engine: piper1-gpl, espeak-ng (as patched and built) and ONNX Runtime, pinned commits
+          bash tools/pack_tts_source.sh dist
+          # 4) the license text and notices, as separate release assets
           cp LICENSE "dist/LICENSE-GPL-3.0.txt"
           cp NOTICE dist/NOTICE.txt
           cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
@@ -229,8 +255,14 @@ jobs:
                                                      including native/build_tinyasr.sh and native/tinyasr.Cargo.lock
             tinyasr-${pin:0:7}-source.tar.gz         the TinyASR engine (GPL-3.0-or-later) at commit ${pin}
                                                      (upstream: https://github.com/dkaraush/tinyasr); it has no third-party crates
+            piper1-gpl-*-source.tar.gz               libpiper, the text-to-speech library (GPL-3.0-or-later)
+            espeak-ng-*-source.tar.gz                espeak-ng with our pronunciation fix applied (GPL-3.0-or-later)
+            onnxruntime-*-source.tar.gz              ONNX Runtime 1.22.0 (MIT); the APK contains Microsoft's unmodified
+                                                     Android build of it from Maven Central. The exact sources of its own
+                                                     dependencies are listed, with download addresses, in cmake/deps.txt
+                                                     inside that archive.
             LICENSE-GPL-3.0.txt, NOTICE.txt, THIRD_PARTY_NOTICES.md
-          Build: run native/build_tinyasr.sh, then ./gradlew :app:assembleRelease (README, "Build").
+          Build: run native/build_tinyasr.sh and native/build_piper.sh, then ./gradlew :app:assembleRelease (README, "Build").
 
           The same source is offered for at least three years from the date of this release for as long as this
           release is distributed, on request through the Issues page of https://github.com/${GITHUB_REPOSITORY},

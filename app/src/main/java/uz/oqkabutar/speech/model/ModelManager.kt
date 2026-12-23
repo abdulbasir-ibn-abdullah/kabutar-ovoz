@@ -23,6 +23,7 @@ object ModelManager {
     private const val PREFS = "speech_models"
     private const val KEY_PACK = "pack"
     private const val KEY_ASKED = "asked"
+    private const val SPACE_RESERVE = 20L * 1024 * 1024
 
     class ModelException(val code: String) : Exception(code)
 
@@ -49,6 +50,19 @@ object ModelManager {
     fun asrFile(ctx: Context, pack: ModelPack) = File(dir(ctx), pack.asr.name)
     fun vadFile(ctx: Context) = File(dir(ctx), ModelCatalog.VAD.name)
     fun lidFile(ctx: Context) = File(dir(ctx), ModelCatalog.LID.name)
+
+    // --- Text-to-speech voice: one optional file, downloaded only when the user asks for it (TtsActivity) ---
+
+    fun file(ctx: Context, f: ModelFile) = File(dir(ctx), f.name)
+    fun hasVoice(ctx: Context): Boolean = isPresent(ctx, ModelCatalog.VOICE_UZ)
+    fun deleteVoice(ctx: Context) = file(ctx, ModelCatalog.VOICE_UZ).delete()
+
+    /** Background thread. Error codes as in [download], plus no_space. */
+    fun downloadVoice(ctx: Context, progress: (Int) -> Unit) {
+        if (!hasVoice(ctx) && dir(ctx).usableSpace < ModelCatalog.VOICE_UZ.size + SPACE_RESERVE) throw ModelException("no_space")
+        downloadFiles(ctx, listOf(ModelCatalog.VOICE_UZ), progress)
+        progress(100)
+    }
 
     /** Paket modelini o'chiradi (VAD/tinylid boshqa paketga ham kerak — qoladi). */
     fun delete(ctx: Context, pack: ModelPack) {
@@ -96,7 +110,7 @@ object ModelManager {
         val total = files.sumOf { it.size }.coerceAtLeast(1)
         var done = 0L
         for (f in files) {
-            val url = URL(ModelCatalog.MODEL_BASE_URL + f.remote)
+            val url = URL(f.baseUrl + f.remote)
             Log.i(TAG, "model_download start file=${f.name}")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000

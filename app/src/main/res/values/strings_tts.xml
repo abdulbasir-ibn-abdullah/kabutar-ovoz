@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tts_open">🔊 Read text aloud</string>
+    <string name="tts_title">Read text aloud (Uzbek)</string>
+    <string name="tts_hint">Type or paste Uzbek text here (Latin or Cyrillic)</string>
+    <string name="tts_play">▶ Listen</string>
+    <string name="tts_stop">⏹ Stop</string>
+    <string name="tts_paste">Paste</string>
+    <string name="tts_clear">Clear</string>
+    <string name="tts_voice">Voice</string>
+    <string name="tts_ready">Ready. The text never leaves the phone.</string>
+    <string name="tts_preparing">Preparing the voice…</string>
+    <string name="tts_speaking">Reading…</string>
+    <string name="tts_no_voice">Download the Uzbek voice first (once, %1$d MB). Reading then works without internet.</string>
+    <string name="tts_unavailable">This build of the app has no speech engine.</string>
+    <string name="tts_nothing">There is no text to read</string>
+    <string name="tts_too_long">Only the first %1$d characters were kept</string>
+    <string name="tts_failed">Could not read the text: %1$s</string>
+    <string name="tts_voice_title">Uzbek voice</string>
+    <string name="tts_download">Download (%1$d MB)</string>
+    <string name="tts_from_file">Install from file</string>
+    <string name="tts_delete">Delete the voice</string>
+    <string name="tts_downloading">Downloading the voice… %1$d%%</string>
+    <string name="tts_importing">Checking the file…</string>
+    <string name="tts_install_failed">The voice was not installed: %1$s</string>
+    <string name="tts_no_space">not enough free space on the phone</string>
+    <string name="tts_no_network">no internet connection</string>
+    <string name="tts_unknown_file">this is not the voice file of this app version</string>
+</resources>

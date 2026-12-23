@@ -31,6 +31,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".tts.TtsActivity"
+            android:exported="false"
+            android:label="@string/tts_title"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Kabutar uchun ovoz -> matn (AIDL ISpeechService). Himoya: har tranzaksiyada kodda sertifikat ruxsat ro'yxati (CallerCheck). -->
         <service
             android:name=".service.SpeechService"

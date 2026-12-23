@@ -9,7 +9,11 @@ Stages (each ends with a review and a note in `DONE.md`):
    (`apiVersion`, a public package/intent to open the install page), so the client shows a reminder and plain text input.
 3. **[DONE: Stage 4 commit, not yet run on real CI]** **Release CI**: signed release build from CI using secrets held by the maintainer, GitHub Release, download page.
 4. **[CODE DONE, phone test pending]** **Voice keyboard** (IME) on top of the same engine.
-5. **Piper TTS** (text-to-speech, Uzbek). Must be flag-off by default and never active for secret chats of the client.
+5. **Piper TTS** (Uzbek), in-app screen: done, see `DONE.md`. Left:
+   - test on a real phone: first sound delay, speed, memory, sound quality, stop, incoming call, R8 release build;
+   - owner: put the voice file and its MODEL_CARD on the server (`MODELS.md`, "Text-to-speech voice");
+   - TTS for other apps (Kabutar) over AIDL is NOT started: a new method may only be added at the end of
+     `ISpeechService`, off by default, and never active for the client's secret chats.
 
 Verify on device: the live-stream watchdog (`StreamWatchdog`) ends a session whose blocked pipe read does not wake
 when another thread closes the `ParcelFileDescriptor`.

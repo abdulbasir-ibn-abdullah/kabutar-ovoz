@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 kabutar-ovoz contributors
+package uz.oqkabutar.speech.tts
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Bundle
+import android.text.InputFilter
+import android.text.Spanned
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import uz.oqkabutar.speech.R
+import uz.oqkabutar.speech.model.ModelCatalog
+import uz.oqkabutar.speech.model.ModelManager
+import uz.oqkabutar.speech.model.SpeechPrefs
+import uz.oqkabutar.speech.tts.TtsSession.Problem
+import uz.oqkabutar.speech.tts.TtsSession.State
+
+/**
+ * Type or paste Uzbek text and listen to it. Everything happens on the phone; the network is used only when the user
+ * asks to download the voice. Reading stops when the screen is left.
+ */
+class TtsActivity : Activity() {
+    private companion object {
+        const val REQ_IMPORT = 1
+        const val MAX_TEXT = 10_000 // keeps the saved screen state well under Android's 1 MB limit
+        val VOICE_MB = (ModelCatalog.VOICE_UZ.size / 1_000_000).toInt()
+    }
+
+    private lateinit var status: TextView
+    private lateinit var editor: EditText
+    private lateinit var playButton: Button
+    private lateinit var voiceButton: Button
+
+    private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var hasFocus = false
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) TtsSession.stop()
+    }
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(SpeechPrefs.localized(newBase))
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_tts)
+        setTitle(R.string.tts_title) // the manifest label ignores the in-app language on old Android
+        actionBar?.setDisplayHomeAsUpEnabled(true)
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        status = findViewById(R.id.tts_status)
+        editor = findViewById(R.id.tts_text)
+        playButton = findViewById(R.id.tts_play)
+        voiceButton = findViewById(R.id.tts_voice)
+        editor.filters = arrayOf(lengthLimit())
+        playButton.setOnClickListener { onPlayPressed() }
+        voiceButton.setOnClickListener { showVoiceDialog() }
+        findViewById<Button>(R.id.tts_paste).setOnClickListener { paste() }
+        findViewById<Button>(R.id.tts_clear).setOnClickListener { editor.setText("") }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        TtsSession.onChange = ::render
+        render()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        TtsSession.onChange = null
+        TtsSession.stop()
+        dropFocus()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) TtsSession.releaseEngine()
+    }
+
+    override fun onNavigateUp(): Boolean {
+        finish()
+        return true
+    }
+
+    private fun onPlayPressed() {
+        when (TtsSession.state) {
+            State.Preparing, State.Speaking -> TtsSession.stop()
+            State.Idle -> play()
+            else -> Unit
+        }
+    }
+
+    private fun play() {
+        if (!ModelManager.hasVoice(this)) {
+            showVoiceDialog()
+            return
+        }
+        val sentences = TtsText.chunks(editor.text.toString())
+        if (sentences.isEmpty()) {
+            toast(getString(R.string.tts_nothing))
+            return
+        }
+        @Suppress("DEPRECATION") // AudioFocusRequest needs API 26
+        hasFocus = audio.requestAudioFocus(
+            focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+        ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        TtsSession.speak(this, sentences)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun dropFocus() {
+        if (hasFocus) audio.abandonAudioFocus(focusListener)
+        hasFocus = false
+    }
+
+    private fun render() {
+        val state = TtsSession.state
+        val speaking = state == State.Preparing || state == State.Speaking
+        if (!speaking) dropFocus()
+        playButton.setText(if (speaking) R.string.tts_stop else R.string.tts_play)
+        playButton.isEnabled = TtsNative.available && (speaking || state == State.Idle)
+        voiceButton.isEnabled = TtsNative.available && state == State.Idle
+        status.text = when (state) {
+            is State.Downloading -> getString(R.string.tts_downloading, state.percent)
+            State.Importing -> getString(R.string.tts_importing)
+            State.Preparing -> getString(R.string.tts_preparing)
+            State.Speaking -> getString(R.string.tts_speaking)
+            State.Idle -> idleText()
+        }
+    }
+
+    private fun idleText(): String {
+        if (!TtsNative.available) return getString(R.string.tts_unavailable)
+        return when (val problem = TtsSession.problem) {
+            is Problem.Install -> getString(R.string.tts_install_failed, reason(problem.code))
+            is Problem.Speech -> getString(R.string.tts_failed, problem.code)
+            null -> if (ModelManager.hasVoice(this)) getString(R.string.tts_ready) else getString(R.string.tts_no_voice, VOICE_MB)
+        }
+    }
+
+    private fun reason(code: String): String = when (code) {
+        "network" -> getString(R.string.tts_no_network)
+        "no_space" -> getString(R.string.tts_no_space)
+        "unknown_file", "too_big" -> getString(R.string.tts_unknown_file)
+        else -> code
+    }
+
+    private fun showVoiceDialog() {
+        if (!TtsNative.available || TtsSession.state != State.Idle) return
+        val builder = AlertDialog.Builder(this).setTitle(R.string.tts_voice_title).setNegativeButton(R.string.cancel, null)
+        if (ModelManager.hasVoice(this)) {
+            builder.setPositiveButton(R.string.tts_delete) { _, _ -> TtsSession.deleteVoice(this) }
+        } else {
+            val items = arrayOf(getString(R.string.tts_download, VOICE_MB), getString(R.string.tts_from_file))
+            builder.setItems(items) { _, which -> if (which == 0) TtsSession.download(this) else pickFile() }
+        }
+        builder.show()
+    }
+
+    private fun pickFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_IMPORT)
+        } catch (e: android.content.ActivityNotFoundException) {
+            toast(getString(R.string.model_failed_generic))
+        }
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val uri = data?.data
+        if (requestCode == REQ_IMPORT && resultCode == RESULT_OK && uri != null) TtsSession.importFrom(this, uri)
+    }
+
+    private fun paste() {
+        val clip = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString() ?: return
+        val from = minOf(editor.selectionStart, editor.selectionEnd).coerceAtLeast(0)
+        val to = maxOf(editor.selectionStart, editor.selectionEnd).coerceAtLeast(0)
+        editor.text.replace(from, to, text)
+    }
+
+    private fun lengthLimit() = object : InputFilter.LengthFilter(MAX_TEXT) {
+        override fun filter(src: CharSequence, start: Int, end: Int, dest: Spanned, dstart: Int, dend: Int): CharSequence? {
+            val kept = super.filter(src, start, end, dest, dstart, dend)
+            if (kept != null) toast(getString(R.string.tts_too_long, MAX_TEXT))
+            return kept
+        }
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+}

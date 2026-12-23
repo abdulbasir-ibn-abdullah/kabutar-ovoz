@@ -1,6 +1,6 @@
 # Model hosting
 
-The app downloads its models once, on first use (language choice), and verifies every file with SHA-256 after
+The app downloads its speech recognition models once, on first use (language choice), and verifies every file with SHA-256 after
 decompression. Nothing else needs the network.
 
 Base URL (a **build-time constant**, `ModelCatalog.MODEL_BASE_URL`; forks may change it and host their own copy):
@@ -17,6 +17,23 @@ Layout (flat directory, gzip-compressed files taken unmodified from the TinyASR 
 | `tinylid.bin.gz` | language identification (78 languages), ~4 MB | `fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc` |
 | `tinypar.tpar.gz` | TinyASR `tinypar` model (hosted; not yet referenced by the app's catalog), 809036 bytes decompressed | `0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9` |
 
+### Text-to-speech voice (optional, separate directory)
+
+Base URL: `ModelCatalog.VOICE_BASE_URL`:
+
+    https://oq-kabutar.uz/speech-models/piper-uz-cv30fd02/
+
+| File | Purpose | sha256 of the decompressed file |
+|---|---|---|
+| `uz_UZ-cv30fd02-medium.onnx.gz` | Uzbek Piper voice, 63,221,984 bytes (58 MB compressed) | `17f58be9ccfdb33330a7cee6ebb4729458779f62fe030f8d1147f6135ba65e27` |
+
+It is downloaded only when the user asks for it on the text-to-speech screen. Host exactly two files: this one and
+`MODEL_CARD.txt` (the app does not read it, but it carries the required CC BY 4.0 attribution). The voice
+config (`.onnx.json`) and the espeak-ng pronunciation data are inside the APK, because they must match the app's native
+library. Prepare the file with `bash tools/pack_voice.sh <uz_UZ-cv30fd02-medium.onnx> <target-dir>` (checks the sha256,
+compresses, adds `MODEL_CARD.txt`, sets 0755/0644; uploads nothing) and copy both files to the directory above. Any gzip of the right file works: the
+app checks only the decompressed content.
+
 The authoritative checksums are the constants in `app/src/main/java/uz/oqkabutar/speech/model/ModelCatalog.kt`.
 
 ## Self-hosting
@@ -28,3 +45,4 @@ The authoritative checksums are the constants in `app/src/main/java/uz/oqkabutar
 
 Offline fallback: Settings -> language models -> "Install from file" accepts the same files (`.gz` or raw); files are
 recognised by their sha256.
+The voice is installed the same way: Read text aloud -> Voice -> "Install from file" (`.onnx` or `.onnx.gz`).

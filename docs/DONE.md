@@ -19,6 +19,11 @@
   `-PverName/-PverCode`, README "Release" section. Verified locally: minifyReleaseWithR8 + assembleRelease (lint
   skipped offline), unit tests. Not run: a real CI run, a minified build with the real engine on a device.
 - **Trust list fix (2026-12-22):** replaced the unverified guessed Play App Signing SHA-256 with the real one read from Play Console > App integrity; the guess is removed everywhere; tests assert it is untrusted and that `.pentest` stays upload-key only.
+- **Text-to-speech, Uzbek (2026-12-23):** separate screen (`tts/TtsActivity`): type or paste text (Latin, 2027 Latin or
+  Cyrillic), listen, stop. Piper voice through libpiper 1.9.2 + espeak-ng with the "ch" fix + ONNX Runtime 1.22.0
+  (`native/build_piper.sh`, reasons in `RESEARCH.md`). Off until the user downloads the voice (58 MB) or installs it from
+  a file. Builds without the native part show "no speech engine". AIDL and trust lists unchanged. Checked on the PC only
+  (`tools/check_tts.sh`), NOT on a phone; the voice file is not on the server yet.
 
 - **Voice keyboard (IME), not yet tried on a phone:** `ime/VoiceIme` (mic, Auto/UZ/RU/EN, Uzbek script, "Keyboard"
   button back to the previous keyboard, space, backspace with repeat, enter following the editor action), partial text
