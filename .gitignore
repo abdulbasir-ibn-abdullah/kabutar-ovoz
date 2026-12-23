@@ -19,3 +19,5 @@ native/target/
 *.pfx
 keystore.b64
 .env
+native/target-tts/
+native/prebuilt-tts/
