@@ -8,7 +8,7 @@ Stages (each ends with a review and a note in `DONE.md`):
 2. **Install-reminder support**: make it easy for a client to detect "not installed / too old" without errors
    (`apiVersion`, a public package/intent to open the install page), so the client shows a reminder and plain text input.
 3. **[DONE: Stage 4 commit, not yet run on real CI]** **Release CI**: signed release build from CI using secrets held by the maintainer, GitHub Release, download page.
-4. **Voice keyboard** (IME) on top of the same engine.
+4. **[CODE DONE, phone test pending]** **Voice keyboard** (IME) on top of the same engine.
 5. **Piper TTS** (text-to-speech, Uzbek). Must be flag-off by default and never active for secret chats of the client.
 
 Verify on device: `stopStream`/`cancelStream` wake a blocked pipe read. `LiveStream.closeIfStuck` closes the

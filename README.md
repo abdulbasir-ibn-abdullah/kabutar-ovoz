@@ -6,6 +6,8 @@ used once, to download language models.
 
 - **Live mode:** press "speak" and text is typed at the cursor in real time; the language (Uzbek / Russian /
   English) is re-detected at every pause; Uzbek can be written in Latin, the new Latin (2027) or Cyrillic.
+- **Voice keyboard:** speak into any app's text field; a "Keyboard" button brings your usual keyboard back (there is
+  no letter layout). Turn it on in Settings → Voice keyboard. Recording is off in password fields.
 - **Service for other apps:** an AIDL service (`ISpeechService`) lets other apps send audio and receive text. The full
   contract is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Only trusted callers are served: a certificate allowlist
   ("Trust list v1") is checked on every call.
@@ -44,6 +46,8 @@ modelini bir marta yuklash uchun.
   ruscha gap kirillda yoziladi (rus paketi o'rnatilgan bo'lsa). Xatoni tizim klaviaturasi bilan tuzatish yoki kursorni
   o'sha joyga qo'yib (so'zni belgilab) qayta aytish mumkin. "Nusxalash", "Tozalash", "Sozlamalar" (til modellari,
   o'zbek yozuvi lotin/kirill/aralash, mikrofon manbai).
+- **Ovozli klaviatura:** istalgan ilovaning matn maydoniga gapirib yozish; harf terish uchun "Klaviatura" tugmasi
+  odatdagi klaviaturani qaytaradi. Yoqish: Sozlamalar → Ovozli klaviatura. Parol maydonida yozilmaydi.
 - **Boshqa ilovalar uchun servis:** `ISpeechService` (AIDL, `app/src/main/aidl/...`): audio `content://` URI kiradi, JSON
   matn chiqadi; jonli sessiya pipe orqali. To'liq shartnoma — `docs/PROTOCOL.md`. Har chaqiruv
   sertifikat ruxsat ro'yxati bo'yicha tekshiriladi (`docs/PROTOCOL.md`, "Trust list v1").

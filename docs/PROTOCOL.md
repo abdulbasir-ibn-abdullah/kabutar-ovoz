@@ -63,6 +63,7 @@ JSON fields are never renamed or removed; clients must ignore unknown fields and
   differ from the requested `lang` when that language pack is not installed (with `auto:false` a `pack_missing` event
   is sent for the requested language; with `auto:true` no such event is sent) or `{"ok":false,"error":"<code>"}` with codes
   `bad_args`, `busy`, `no_model`, `engine_not_ready`.
+  `busy` also means the app's own screen or its voice keyboard is recording (one live recognition at a time).
 
 ### Events (`ISpeechCallback.onEvent`, one JSON object each)
 - `{"t":"partial","seg":3,"lang":"ru","text":"..."}`: not final; REPLACES the previous partial.

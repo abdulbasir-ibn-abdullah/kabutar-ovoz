@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Two subtypes on purpose: the auxiliary "voice" one lets keyboards that look for a voice input method jump here from
+  their mic key; the ordinary one keeps the IME listed in the system keyboard picker (an IME with only auxiliary
+  subtypes can be hidden there).
+-->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="uz.oqkabutar.speech.ime.VoiceSetupActivity">
+    <subtype
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_name"
+        android:overridesImplicitlyEnabledSubtype="true" />
+    <subtype
+        android:imeSubtypeMode="voice"
+        android:isAuxiliary="true"
+        android:label="@string/ime_subtype_voice"
+        android:overridesImplicitlyEnabledSubtype="true" />
+</input-method>

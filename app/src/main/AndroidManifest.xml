@@ -39,5 +39,26 @@
                 <action android:name="uz.oqkabutar.speech.action.TRANSCRIBE" />
             </intent-filter>
         </service>
+
+        <!-- Ovozli klaviatura (IME): tizimdan boshqa hech kim bog'lana olmaydi. -->
+        <service
+            android:name=".ime.VoiceIme"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+        <!-- Klaviaturani yoqish yo'riqnomasi; tizim sozlamalari ham ochadi, shuning uchun exported. -->
+        <activity
+            android:name=".ime.VoiceSetupActivity"
+            android:exported="true"
+            android:label="@string/ime_setup_title"
+            android:launchMode="singleTop" />
     </application>
 </manifest>
