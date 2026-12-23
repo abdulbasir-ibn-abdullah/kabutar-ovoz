@@ -29,6 +29,7 @@ import uz.oqkabutar.speech.engine.TinyAsrNative
 import uz.oqkabutar.speech.live.LiveEvent
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
+import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
  * Tizim ovozli klaviaturasi: harf terish yo'q — gapirilgan matn ilovadagi kursor joyiga yoziladi, harf terish uchun
@@ -91,6 +92,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
         ui = SpeechPrefs.localized(this)
         viewLang = SpeechPrefs.uiLang(this)
         val v = View.inflate(ContextThemeWrapper(ui, R.style.AppTheme), R.layout.ime_voice, null)
+        SystemInsets.apply(v, includeIme = false) // the keyboard itself is the IME inset
         status = v.findViewById(R.id.ime_status)
         actionButton = v.findViewById(R.id.ime_action)
         langButton = v.findViewById(R.id.ime_lang)

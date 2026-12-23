@@ -75,12 +75,12 @@ val withTts = ttsPrebuilt.resolve("jniLibs/arm64-v8a/libkabutar_tts.so").exists(
 
 android {
     namespace = "uz.oqkabutar.speech"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "uz.oqkabutar.speech"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36 // Google Play: new apps and updates must target Android 16 (from 2026-08-31)
         // Release workflow passes -PverCode / -PverName (derived from the git tag); defaults keep local builds unchanged.
         versionCode = providers.gradleProperty("verCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("verName").orNull?.takeIf { it.isNotBlank() } ?: "0.1.0-prototype"
@@ -142,6 +142,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+
+    // Play app bundle: keep every language in the base APK. The app switches its own UI language (uz/ru/en), which a
+    // per-device language split would break.
+    bundle {
+        language { enableSplit = false }
     }
 
     buildFeatures {

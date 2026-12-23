@@ -20,10 +20,11 @@ import android.util.Log
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.concurrent.thread
 import uz.oqkabutar.speech.audio.MicStream
 import uz.oqkabutar.speech.engine.EngineLease
-import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.engine.EngineProvider
+import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.engine.ModelHub
 import uz.oqkabutar.speech.engine.TinyAsrNative
 import uz.oqkabutar.speech.ime.VoiceSetupActivity
@@ -37,7 +38,7 @@ import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.ModelPack
 import uz.oqkabutar.speech.model.SpeechPrefs
 import uz.oqkabutar.speech.tts.TtsActivity
-import kotlin.concurrent.thread
+import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
  * Yagona ekran: tahrirlanadigan matn maydoni + mikrofon. Mikrofon bosilganda matn JONLI ravishda kursor joyiga
@@ -86,6 +87,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        SystemInsets.apply(findViewById(R.id.main_root), includeIme = true)
         micButton = findViewById(R.id.mic_button)
         copyButton = findViewById(R.id.copy_button)
         clearButton = findViewById(R.id.clear_button)

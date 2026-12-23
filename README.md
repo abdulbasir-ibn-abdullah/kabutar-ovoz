@@ -23,7 +23,7 @@ bash native/build_piper.sh          # optional: text-to-speech (NDK + a host C++
 ./gradlew assembleDebug             # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest         # JVM unit tests, no phone needed
 ```
-Needs JDK 17+, Android SDK (compileSdk 35); for the real engine also Rust >= 1.85 and the Android NDK with CMake 3.22.1.
+Needs JDK 17+, Android SDK (compileSdk 36); for the real engine also Rust >= 1.85 and the Android NDK with CMake 3.22.1.
 
 ## Signing
 Credentials come only from `./key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the
@@ -63,7 +63,7 @@ modelini bir marta yuklash uchun.
 
 ## Build
 
-Talablar: JDK 17+ (21 tavsiya), Android SDK (compileSdk 35), Haqiqiy dvigatel uchun yana: Rust (`rustup`, ≥ 1.85) va
+Talablar: JDK 17+ (21 tavsiya), Android SDK (compileSdk 36), Haqiqiy dvigatel uchun yana: Rust (`rustup`, ≥ 1.85) va
 Android NDK (Android Studio → SDK Manager → NDK + CMake 3.22.1).
 
 ```bash
@@ -93,10 +93,9 @@ Ishlab chiqarish kaliti ochiq repoda emas, uni muallif alohida saqlaydi. `key.pr
 
 Releases are built and signed by `.github/workflows/release.yml` (the signing key never leaves GitHub Secrets).
 
-> **GPL-3.0 WARNING: this repository is currently PRIVATE.** The APK statically links GPL-3.0 TinyASR. Before ANY
-> public distribution of an APK (website, GitHub Release made public, store) the repository MUST be made public, or the
-> Corresponding Source must be offered at an equally accessible place (GPLv3 section 6). Every release carries a source
-> bundle (see below), but a private repository's assets are not reachable by recipients, so do not publish while private.
+> **GPL-3.0:** the APK and the AAB statically link GPL-3.0 TinyASR. Keep this repository public (or offer the
+> Corresponding Source at an equally accessible place) for as long as any build is distributed (GPLv3 section 6).
+> Google Play submission: [`docs/PLAY.md`](docs/PLAY.md).
 
 **One-time owner setup (GitHub settings; not done by the workflow):**
 1. Create the GitHub **Environment** `release`: *Required reviewers* = the owner, *Deployment branches and tags* =
@@ -112,9 +111,9 @@ Releases are built and signed by `.github/workflows/release.yml` (the signing ke
 versionName = `0.2.0`, versionCode = `major*10000 + minor*100 + patch` (`200`; minor/patch <= 99, major <= 200). Flow:
 1. `verify` job (no secrets): version check, unit tests.
 2. `sign` job (environment `release`, waits for your approval): builds the real TinyASR engine from scratch (no cache;
-   `cargo build --locked`; pinned Rust 1.85.0), builds the R8-minified release APK (credentials exist only in that one
-   Gradle step), checks the signer certificate, checks that `libkabutar_speech.so` is in the APK and that Gradle did not
-   report the STUB engine, and packages: the APK, `.sha256`, `SHA256SUMS`, the R8 `mapping.txt`, `SOURCE-OFFER.txt`, the
+   `cargo build --locked`; pinned Rust 1.85.0), builds the R8-minified release APK and app bundle (AAB, for Google Play) (credentials exist only in that one
+   Gradle step), checks the signer certificate of both, checks that the native engines are in both (16 KB aligned) and that Gradle did not
+   report the STUB engine, and packages: the APK, the AAB, their `.sha256`, `SHA256SUMS`, the R8 `mapping.txt`, `SOURCE-OFFER.txt`, the
    GPL text (`LICENSE-GPL-3.0.txt`), `NOTICE.txt`, `THIRD_PARTY_NOTICES.md` and the **source bundle**
    (`...-source.tar.gz` = `git archive` of the tag incl. build script and `native/tinyasr.Cargo.lock`;
    `tinyasr-<commit>-source.tar.gz` = TinyASR at the pinned commit; TinyASR has no third-party crates, the job fails if

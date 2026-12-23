@@ -17,6 +17,7 @@ import uz.oqkabutar.speech.MainActivity
 import uz.oqkabutar.speech.R
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
+import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
  * Ovozli klaviaturani yoqish yo'riqnomasi: tizimda yoqish, tanlash, mikrofon ruxsati (klaviatura ichida so'ralmaydi)
@@ -32,6 +33,7 @@ class VoiceSetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_voice_setup)
+        SystemInsets.apply(findViewById(R.id.setup_root), includeIme = true)
         setTitle(R.string.ime_setup_title)
         findViewById<Button>(R.id.setup_enable).setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))

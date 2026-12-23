@@ -21,6 +21,7 @@ import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
 import uz.oqkabutar.speech.tts.TtsSession.Problem
 import uz.oqkabutar.speech.tts.TtsSession.State
+import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
  * Type or paste Uzbek text and listen to it. Everything happens on the phone; the network is used only when the user
@@ -49,6 +50,7 @@ class TtsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_tts)
+        SystemInsets.apply(findViewById(R.id.tts_root), includeIme = true)
         setTitle(R.string.tts_title) // the manifest label ignores the in-app language on old Android
         actionBar?.setDisplayHomeAsUpEnabled(true)
         volumeControlStream = AudioManager.STREAM_MUSIC

@@ -44,3 +44,11 @@ Not yet done: see `PLAN.md`.
 ## Trust list v2 (2026-12-23): correction
 The 2026-12-22 entry calling 11C80697... a guess is WRONG: it is Kabutar's original Play App Signing key, read from a Play-installed APK. Play Console shows it under previous keys. Never remove it. v0.1.0/v0.1.1 refuse Play-installed Kabutar; fixed for v0.1.2. Verify certificates from an installed APK, not only the Console.
 Open (unverified): if Android ever reports two current signers for Play's post-quantum upgrade, SignerDigests denies it (multi_signer); test on such a device before that rollout.
+
+## Google Play preparation (2026-12-23)
+- `release.yml` also builds a signed AAB (same key), verifies its signature (`tools/verify_aab.sh`) and contents
+  (`tools/check_contents.sh`, used for APK and AAB, includes 16 KB alignment) and attaches it with its sha256.
+- compileSdk/targetSdk 36 (AGP 8.9.2 already supports it); insets handled in code (`ui/SystemInsets`), which also
+  restores the layout padding that `fitsSystemWindows` replaced; language split disabled in the bundle.
+- `PLAY.md`: listing, release notes, Data safety, privacy policy draft, signing decision.
+- Checked on the PC only (tests, debug-signed release build). NOT run: real CI, any phone or emulator.
