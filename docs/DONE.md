@@ -30,6 +30,10 @@
     work with HeliBoard, OpenBoard and AOSP-based keyboards; not expected with Gboard, Samsung Keyboard or SwiftKey,
     which use their own voice input.
 
+- Keyboard security-review fixes: bounded audio queue, recording stops when the app clears the field, after 60 s of
+  silence and keeps the screen on only while recording; AIDL live-stream watchdog; no exception messages that could
+  carry recognized text in logs; setup screen not exported; locale-only UI override. JVM tests only, no phone run.
+
 Not yet done: see `PLAN.md`.
 
 ## Trust list v2 (2026-12-23): correction

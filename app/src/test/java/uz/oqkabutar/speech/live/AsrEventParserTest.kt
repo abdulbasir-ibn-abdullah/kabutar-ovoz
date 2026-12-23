@@ -19,4 +19,12 @@ class AsrEventParserTest {
         assertEquals(AsrEvent.Language("ru"), e[3])
         assertEquals(emptyList<AsrEvent>(), AsrEventParser.parse(""))
     }
+
+    @org.junit.Test fun brokenJsonNeverCarriesItsContent() {
+        val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            AsrEventParser.parse("[{\"type\":\"commit\",\"text\":\"maxfiy")
+        }
+        org.junit.Assert.assertEquals("bad_asr_json", e.message)
+        org.junit.Assert.assertNull(e.cause)
+    }
 }
