@@ -8,8 +8,8 @@ Stages (each ends with a review and a note in `DONE.md`):
 2. **Install-reminder support**: make it easy for a client to detect "not installed / too old" without errors
    (`apiVersion`, a public package/intent to open the install page), so the client shows a reminder and plain text input.
 3. **[DONE: Stage 4 commit, not yet run on real CI]** **Release CI**: signed release build from CI using secrets held by the maintainer, GitHub Release, download page.
-4. **[CODE DONE, phone test pending]** **Voice keyboard** (IME) on top of the same engine.
-5. **Piper TTS** (Uzbek), in-app screen: done, see `DONE.md`. Left:
+4. **[RELEASED v0.2.0]** **Voice keyboard** (IME). Checked on an A25 (Android 16): shows, mic starts, "Keyboard" returns to the previous one. Not checked: real dictation.
+5. **[RELEASED v0.2.0]** **Piper TTS** (Uzbek), in-app screen, see `DONE.md`. Download and playback checked on the A25. Left:
    - test on a real phone: first sound delay, speed, memory, sound quality, stop, incoming call, R8 release build;
    - TTS for other apps (Kabutar) over AIDL is NOT started: a new method may only be added at the end of
      `ISpeechService`, off by default, and never active for the client's secret chats.
