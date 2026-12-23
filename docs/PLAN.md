@@ -11,11 +11,8 @@ Stages (each ends with a review and a note in `DONE.md`):
 4. **[CODE DONE, phone test pending]** **Voice keyboard** (IME) on top of the same engine.
 5. **Piper TTS** (text-to-speech, Uzbek). Must be flag-off by default and never active for secret chats of the client.
 
-Verify on device: `stopStream`/`cancelStream` wake a blocked pipe read. `LiveStream.closeIfStuck` closes the
-`ParcelFileDescriptor` from another thread while `readLoop` may be blocked in `read()`; closing an fd does not
-reliably wake a blocked pipe read. If the client keeps its write end open the session may never end (and later
-`startStream` returns `busy`). Not changed yet; fix candidates: close the `AutoCloseInputStream` or poll the fd with a
-timeout.
+Verify on device: the live-stream watchdog (`StreamWatchdog`) ends a session whose blocked pipe read does not wake
+when another thread closes the `ParcelFileDescriptor`.
 
 **BLOCKER before any public APK distribution (GPLv3 section 6):** the repository is PRIVATE. It MUST be made public (or the
 Corresponding Source otherwise offered at an equally accessible place) first; releases ship a source bundle, but

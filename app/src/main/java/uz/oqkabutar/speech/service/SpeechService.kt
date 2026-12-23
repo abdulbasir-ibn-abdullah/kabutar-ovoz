@@ -91,7 +91,7 @@ class SpeechService : Service() {
                 } catch (e: java.io.FileNotFoundException) {
                     return error("unreadable")
                 } catch (e: Exception) {
-                    Log.w(TAG, "decode_failed", e)
+                    Log.w(TAG, "decode_failed: ${e.javaClass.simpleName}")
                     return error("decode_failed")
                 }
                 val decodeMs = SystemClock.elapsedRealtime() - t0
@@ -102,7 +102,7 @@ class SpeechService : Service() {
                 val t = try {
                     engine.transcribe(samples, AudioDecoder.TARGET_RATE, lang)
                 } catch (e: Exception) {
-                    Log.w(TAG, "engine_failed", e)
+                    Log.w(TAG, "engine_failed: ${e.javaClass.simpleName}")
                     return error("engine_failed")
                 }
                 val totalMs = SystemClock.elapsedRealtime() - t0
@@ -171,7 +171,7 @@ class SpeechService : Service() {
             if (stream == null) lease = EngineLease.tryAcquire()
             val own = lease ?: return@synchronized null
             streamLease = own
-            LiveStream(this, pcm, callback, who.uid) { done ->
+            LiveStream(this, pcm, callback, who.uid, { stalled -> cancelSession(stalled) }) { done ->
                 EngineLease.release(own)
                 synchronized(streamLock) { if (stream === done) stream = null }
             }.also { stream = it }

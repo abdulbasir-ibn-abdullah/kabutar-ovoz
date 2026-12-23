@@ -81,10 +81,10 @@ is unknown, the options JSON is invalid, or the session is already ending/cancel
 must not block waiting for `mode`.
 
 ## Known limits
-- Verify on device: `stopStream`/`cancelStream` waking a blocked pipe read. If a client keeps the write end open, the
-  pipe is closed by the service from another thread, which may not interrupt a blocked read on all devices; the
-  session might then stay active and further `startStream` calls return `busy` until the client closes its end or
-  the process dies. Clients should close the write end after `stopStream`/`cancelStream`.
+- A session with no audio bytes for about 10 s is cancelled by the service; keep writing PCM (silence included) while
+  the session is open. A session that has not ended about 5 s after `stopStream`/`cancelStream` (or after that cancel)
+  is finished by the service itself: the engine is released and `{"t":"final"}` is sent, even if the blocked pipe read
+  never wakes. Clients should still close the write end after `stopStream`/`cancelStream`. Not verified on a device.
 - Any app can bind (no permission), which keeps the process alive. `onUnbind` only fires when every client has
   unbound, so a live session of the trusted client may not be cancelled by its unbind while an untrusted app stays
   bound; it still ends on caller death (`linkToDeath`) and pipe EOF. Resource use only; untrusted callers reach
