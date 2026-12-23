@@ -74,7 +74,7 @@ class LiveTextInserter(private val target: TextTarget) {
     private fun apply(raw: String, final: Boolean) {
         var text = raw.trim()
         if (skipWords > 0) {
-            val words = text.split(WS).filter { it.isNotEmpty() }
+            val words = text.split(TextJoin.WS).filter { it.isNotEmpty() }
             text = words.drop(skipWords).joinToString(" ")
             if (final) skipWords = 0
         }
@@ -95,19 +95,7 @@ class LiveTextInserter(private val target: TextTarget) {
         }
         val keepCursor = userMoved && liveLen > 0 // foydalanuvchi boshqa joyga o'tgan — kursorini tortmaymiz
         val cur = target.text
-        val before = cur.lastNonSpaceBefore(start)
-        val charBefore = if (start > 0) cur[start - 1] else null
-        val charAfter = if (end < cur.length) cur[end] else null
-
-        var body = text
-        if (body.isNotEmpty()) {
-            body = when {
-                before == null || before in SENTENCE_END -> body.capFirst()
-                else -> body.lowerFirst()
-            }
-        }
-        val prefix = if (body.isNotEmpty() && charBefore != null && !charBefore.isWhitespace() && body[0] !in NO_SPACE_BEFORE) " " else ""
-        val suffix = if (body.isNotEmpty() && charAfter != null && !charAfter.isWhitespace() && charAfter !in NO_SPACE_BEFORE) " " else ""
+        val (prefix, body, suffix) = TextJoin.shape(text, TextJoin.around(cur.subSequence(0, start), cur.subSequence(end, cur.length)))
         val insert = prefix + body + suffix
 
         ownEdit = true
@@ -122,7 +110,7 @@ class LiveTextInserter(private val target: TextTarget) {
             } else {
                 anchor = start
                 liveLen = insert.length
-                liveWords = body.split(WS).count { it.isNotEmpty() }
+                liveWords = body.split(TextJoin.WS).count { it.isNotEmpty() }
                 if (body.isEmpty()) liveLen = 0
                 target.markLive(start + prefix.length, start + prefix.length + body.length)
                 if (!keepCursor) target.select(start + insert.length - suffix.length)
@@ -130,32 +118,6 @@ class LiveTextInserter(private val target: TextTarget) {
             if (!keepCursor) userMoved = false
         } finally {
             ownEdit = false
-        }
-    }
-
-    private companion object {
-        val WS = Regex("\\s+")
-        val SENTENCE_END = setOf('.', '!', '?', '\n', '…')
-        val NO_SPACE_BEFORE = setOf(',', '.', '!', '?', ';', ':', ')', '…', '»', '"')
-
-        fun CharSequence.lastNonSpaceBefore(pos: Int): Char? {
-            var i = pos - 1
-            while (i >= 0) {
-                val c = this[i]
-                if (c == '\n') return c
-                if (!c.isWhitespace()) return c
-                i--
-            }
-            return null
-        }
-
-        fun String.capFirst(): String = if (isNotEmpty() && this[0].isLowerCase()) this[0].uppercaseChar() + substring(1) else this
-
-        /** "Salom" -> "salom", lekin "NATO", "I" kabi qisqartmalarga tegmaydi. */
-        fun String.lowerFirst(): String {
-            if (isEmpty() || !this[0].isUpperCase()) return this
-            if (length == 1 || this[1].isUpperCase()) return this
-            return this[0].lowercaseChar() + substring(1)
         }
     }
 }
