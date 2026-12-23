@@ -5,6 +5,7 @@
 # Builds the text-to-speech engine for Android arm64: libpiper (piper1-gpl, GPL-3.0-or-later) + espeak-ng
 # (GPL-3.0-or-later) + ONNX Runtime (MIT, Microsoft's unmodified Android library). Output (not in git):
 #   native/prebuilt-tts/jniLibs/arm64-v8a/libkabutar_tts.so, libonnxruntime.so
+#   native/prebuilt-tts/assets/licenses/...             license texts of these components
 #   native/prebuilt-tts/assets/tts/espeak-ng-data/...   pronunciation data (Uzbek + English)
 # Gradle packages them when they exist; without them the app builds with text-to-speech disabled.
 #
@@ -26,6 +27,9 @@ ESPEAK_COMMIT="212928b394a96e8fd2096616bfd54e17845c48f6" # the commit piper 1.9.
 ORT_VERSION="1.22.0"
 ORT_ANDROID_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
 ORT_ANDROID_SHA256="04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2"
+ORT_COMMIT="f217402897f40ebba457e2421bc0a4702771968e" # tag v1.22.0: license texts here, source in tools/pack_tts_source.sh
+ORT_LICENSE_SHA256="2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+ORT_NOTICES_SHA256="e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
 ORT_LINUX_URL="https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-linux-x64-$ORT_VERSION.tgz"
 ORT_LINUX_SHA256="8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3"
 
@@ -153,6 +157,18 @@ cp "$WORK/ort-android/jni/$ABI/libonnxruntime.so" "$OUT/jniLibs/$ABI/libonnxrunt
 for f in phontab phonindex phondata intonations uz_dict en_dict lang/trk/uz lang/gmw/en; do
   cp "$DATA/$f" "$OUT/assets/tts/espeak-ng-data/$f"
 done
+
+# License texts travel inside the APK (assets/licenses); the Android AAR of ONNX Runtime does not contain its own.
+LIC="$OUT/assets/licenses"
+install -d "$LIC"
+for row in "LICENSE $ORT_LICENSE_SHA256" "ThirdPartyNotices.txt $ORT_NOTICES_SHA256"; do
+  read -r name sha <<<"$row"
+  download "https://raw.githubusercontent.com/microsoft/onnxruntime/$ORT_COMMIT/$name" "$sha" "$THIRD/onnxruntime-licenses/$name"
+  cp "$THIRD/onnxruntime-licenses/$name" "$LIC/onnxruntime-${name%.txt}.txt"
+done
+cp "$THIRD/piper1-gpl/COPYING" "$LIC/piper1-gpl-COPYING.txt"
+cp "$THIRD/espeak-ng/COPYING" "$LIC/espeak-ng-COPYING.txt"
+cp "$THIRD/espeak-ng/COPYING.UCD" "$LIC/espeak-ng-COPYING.UCD.txt"
 
 # 16 KB page alignment of every library (Android 15+).
 READELF="$(dirname "$STRIP")/llvm-readelf"
