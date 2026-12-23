@@ -100,7 +100,9 @@ without colons.
 | Package | SHA-256 | Role | Added | Min app version |
 |---|---|---|---|---|
 | `uz.oqkabutar.kabutar` | `4F402135F85E14142ABAD41C4D4526D1BA7BBB53F35C18015FB2CBCF60E97795` | Kabutar upload/site key | v1 | apiVersion 4 |
-| `uz.oqkabutar.kabutar` | `AFBCAFCD221D35B8779EBF240AA8CC7924AB5C5C0079AA9DE9EF7D5658D0A6BE` | Kabutar Play App Signing key (verified in Play Console, 2026-12-22) | v1 | apiVersion 4 |
+| `uz.oqkabutar.kabutar` | `11C8069749FC8B6B9E5BE5662DB2E772B9DBDD77AB1128C61E69D8E65E368523` | Kabutar Play App Signing key, original (what Play installs today) | v1 | apiVersion 4 |
+| `uz.oqkabutar.kabutar` | `AFBCAFCD221D35B8779EBF240AA8CC7924AB5C5C0079AA9DE9EF7D5658D0A6BE` | Kabutar Play App Signing key, upgraded classic | v1 | apiVersion 4 |
+| `uz.oqkabutar.kabutar` | `60B4C839D2D64F9134F7388743B43DCD7F73BF97056F3E891A68B6877103C242` | Kabutar Play App Signing key, upgraded post-quantum | v1 | apiVersion 4 |
 | `uz.oqkabutar.kabutar.pentest` | `4F402135F85E14142ABAD41C4D4526D1BA7BBB53F35C18015FB2CBCF60E97795` | Kabutar test build (signed with the upload key) | v1 | apiVersion 4 |
 
 Rules:

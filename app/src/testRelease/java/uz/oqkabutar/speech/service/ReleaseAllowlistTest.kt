@@ -17,19 +17,25 @@ class ReleaseAllowlistTest {
     // L-6: .pentest never ships on Play, so the Play App Signing cert must not be trusted for it.
     @Test fun pentestDoesNotTrustPlayKey() {
         assertEquals(setOf(TrustedCallers.KABUTAR_SITE_SHA256), TrustedCallers.RELEASE["uz.oqkabutar.kabutar.pentest"])
-        assertTrue(TrustedCallers.KABUTAR_PLAY_SHA256 in TrustedCallers.RELEASE.getValue("uz.oqkabutar.kabutar"))
+        assertTrue(TrustedCallers.RELEASE.getValue("uz.oqkabutar.kabutar").containsAll(TrustedCallers.KABUTAR_PLAY_SHA256S))
     }
 
-    // Play App Signing cert verified in Play Console (2026-12-22); the earlier guessed cert must be gone.
-    @Test fun realPlaySigningCertTrustedAndGuessRemoved() {
-        val play = "AFBCAFCD221D35B8779EBF240AA8CC7924AB5C5C0079AA9DE9EF7D5658D0A6BE"
-        val guess = "11C8069749FC8B6B9E5BE5662DB2E772B9DBDD77AB1128C61E69D8E65E368523"
+    // Play Console > App signing (2026-12-23) lists three certificates of OUR app. The original key signs what Play
+    // installs today (read from a Play-installed APK on a phone); the upgraded classic and post-quantum keys are next.
+    // Dropping the original one locks every Play user out of the speech service.
+    @Test fun everyPlaySigningCertIsTrustedForKabutarOnly() {
+        val play = listOf(
+            "11C8069749FC8B6B9E5BE5662DB2E772B9DBDD77AB1128C61E69D8E65E368523",
+            "AFBCAFCD221D35B8779EBF240AA8CC7924AB5C5C0079AA9DE9EF7D5658D0A6BE",
+            "60B4C839D2D64F9134F7388743B43DCD7F73BF97056F3E891A68B6877103C242",
+        )
         val norm = { m: Set<String> -> m.map(TrustPolicy::normalizeHex).toSet() }
         val kabutar = norm(TrustedCallers.RELEASE.getValue("uz.oqkabutar.kabutar"))
-        assertTrue(play in kabutar)
-        assertTrue(guess !in kabutar)
-        assertTrue(play !in norm(TrustedCallers.RELEASE.getValue("uz.oqkabutar.kabutar.pentest")))
-        assertTrue(TrustedCallers.RELEASE.values.none { v -> guess in norm(v) })
+        val pentest = norm(TrustedCallers.RELEASE.getValue("uz.oqkabutar.kabutar.pentest"))
+        play.forEach {
+            assertTrue(it, it in kabutar)
+            assertTrue(it, it !in pentest)
+        }
     }
 
     @Test fun allowlistEqualsProtocolTable() {
