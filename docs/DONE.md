@@ -21,3 +21,7 @@
 - **Trust list fix (2026-12-22):** replaced the unverified guessed Play App Signing SHA-256 with the real one read from Play Console > App integrity; the guess is removed everywhere; tests assert it is untrusted and that `.pentest` stays upload-key only.
 
 Not yet done: see `PLAN.md`.
+
+## Trust list v2 (2026-12-23): correction
+The 2026-12-22 entry calling 11C80697... a guess is WRONG: it is Kabutar's original Play App Signing key, read from a Play-installed APK. Play Console shows it under previous keys. Never remove it. v0.1.0/v0.1.1 refuse Play-installed Kabutar; fixed for v0.1.2. Verify certificates from an installed APK, not only the Console.
+Open (unverified): if Android ever reports two current signers for Play's post-quantum upgrade, SignerDigests denies it (multi_signer); test on such a device before that rollout.
