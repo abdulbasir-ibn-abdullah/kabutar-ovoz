@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.Spanned
+import android.text.util.Linkify
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -21,6 +22,7 @@ import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
 import uz.oqkabutar.speech.tts.TtsSession.Problem
 import uz.oqkabutar.speech.tts.TtsSession.State
+import uz.oqkabutar.speech.ui.LicencesActivity
 import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
@@ -154,6 +156,8 @@ class TtsActivity : Activity() {
     private fun showVoiceDialog() {
         if (!TtsNative.available || TtsSession.state != State.Idle) return
         val builder = AlertDialog.Builder(this).setTitle(R.string.tts_voice_title).setNegativeButton(R.string.cancel, null)
+            .setNeutralButton(R.string.licences_title) { _, _ -> startActivity(Intent(this, LicencesActivity::class.java)) }
+            .setView(creditView())
         if (ModelManager.hasVoice(this)) {
             builder.setPositiveButton(R.string.tts_delete) { _, _ -> TtsSession.deleteVoice(this) }
         } else {
@@ -161,6 +165,14 @@ class TtsActivity : Activity() {
             builder.setItems(items) { _, which -> if (which == 0) TtsSession.download(this) else pickFile() }
         }
         builder.show()
+    }
+
+    /** Who made the voice, with working links (required by CC BY 4.0). */
+    private fun creditView() = TextView(this).apply {
+        val side = (24 * resources.displayMetrics.density).toInt()
+        setPadding(side, side / 3, side, 0)
+        setText(R.string.tts_credit)
+        Linkify.addLinks(this, Linkify.WEB_URLS) // also makes the links tappable
     }
 
     private fun pickFile() {

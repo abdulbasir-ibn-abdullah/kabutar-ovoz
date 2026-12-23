@@ -34,7 +34,7 @@ class PlayReadinessTest {
         val sources = File(root, "app/src/main/java").walk().filter { it.extension == "kt" }.map { it.readText() }.toList()
         val screens = sources.sumOf { Regex("""setContentView\(R\.layout\.|View\.inflate\(.*R\.layout\.""").findAll(it).count() }
         val handled = sources.sumOf { Regex("""SystemInsets\.apply\(""").findAll(it).count() }
-        assertEquals(layouts.size, screens)
+        assertEquals(layouts.count { !it.name.startsWith("item_") }, screens) // item_*: list rows
         assertEquals(screens, handled)
         assertFalse(read("app/src/main/res/values/themes.xml").contains("OptOutEdgeToEdge"))
     }

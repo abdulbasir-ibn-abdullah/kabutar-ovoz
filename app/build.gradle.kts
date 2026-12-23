@@ -164,6 +164,27 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+// The app's own licence and notices travel inside the APK next to those of its parts (Settings > Licences).
+abstract class PackLicences : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun pack() {
+        val dir = outputDir.get().dir("licenses").asFile
+        dir.mkdirs()
+        for (f in sources) f.copyTo(File(dir, if (f.extension.isEmpty()) f.name + ".txt" else f.name), overwrite = true)
+    }
+}
+val packLicences = tasks.register<PackLicences>("packLicences") {
+    sources.from(listOf("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md").map { rootProject.file(it) })
+}
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(packLicences, PackLicences::outputDir) }
+
 println("kabutar-ovoz engine: " + if (withTinyAsr) "TinyASR (native/prebuilt)" else "STUB (native/build_tinyasr.sh not run)")
 println("kabutar-ovoz tts: " + if (withTts) "Piper (native/prebuilt-tts)" else "NONE (native/build_piper.sh not run)")
 println(
