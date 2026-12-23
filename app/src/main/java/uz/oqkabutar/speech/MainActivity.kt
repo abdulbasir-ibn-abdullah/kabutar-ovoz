@@ -126,7 +126,7 @@ class MainActivity : Activity() {
     }
 
     private fun openModelsIfAsked(intent: Intent) {
-        if (intent.getBooleanExtra(EXTRA_OPEN_MODELS, false)) showModelDialog()
+        if (runCatching { intent.getBooleanExtra(EXTRA_OPEN_MODELS, false) }.getOrDefault(false)) showModelDialog()
     }
 
     /** Modellarni fonda oldindan yuklaydi — birinchi "Gapirish" kutib qolmasin. */
@@ -189,11 +189,11 @@ class MainActivity : Activity() {
                 r.rec = LiveRecognizer(native.factory, native.resolver, native.detector, lang, emit = native.wrap { e -> onLiveEvent(r, e) })
                 main.post { if (run === r) showListening(lang, r.auto) }
             } catch (e: Exception) {
-                Log.w(TAG, "live_start failed", e)
+                Log.w(TAG, "live_start failed: ${e.javaClass.simpleName}")
                 main.post {
                     if (run === r) {
                         abortLive()
-                        statusView.text = getString(R.string.status_engine_failed, e.message ?: "error")
+                        statusView.text = getString(R.string.status_engine_failed, e.javaClass.simpleName)
                     }
                 }
             }
@@ -230,13 +230,13 @@ class MainActivity : Activity() {
         try {
             rec.push(chunk)
         } catch (e: Exception) {
-            Log.w(TAG, "live_push failed", e)
+            Log.w(TAG, "live_push failed: ${e.javaClass.simpleName}")
             rec.cancel()
             r.rec = null
             main.post {
                 if (run === r) {
                     abortLive()
-                    statusView.text = getString(R.string.status_engine_failed, e.message ?: "error")
+                    statusView.text = getString(R.string.status_engine_failed, e.javaClass.simpleName)
                 }
             }
         }
@@ -257,7 +257,7 @@ class MainActivity : Activity() {
                     rec?.finish()
                     rec?.language?.let { SpeechPrefs.setLastLang(applicationContext, it) }
                 } catch (e: Exception) {
-                    Log.w(TAG, "live_finish failed", e)
+                    Log.w(TAG, "live_finish failed: ${e.javaClass.simpleName}")
                     rec?.cancel()
                 }
                 main.post { finishUi(r) }

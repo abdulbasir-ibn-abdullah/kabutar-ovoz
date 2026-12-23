@@ -54,10 +54,10 @@
                 android:resource="@xml/method" />
         </service>
 
-        <!-- Klaviaturani yoqish yo'riqnomasi; tizim sozlamalari ham ochadi, shuning uchun exported. -->
+        <!-- Klaviaturani yoqish yo'riqnomasi. Exported emas: tizim sozlamalari (system uid) baribir ocha oladi. -->
         <activity
             android:name=".ime.VoiceSetupActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/ime_setup_title"
             android:launchMode="singleTop" />
     </application>

@@ -23,6 +23,8 @@ import uz.oqkabutar.speech.model.SpeechPrefs
  * va til modeli. Tizim sozlamalari ham shu oynani ochadi (method.xml `settingsActivity`).
  */
 class VoiceSetupActivity : Activity() {
+    private var micBlocked = false // tizim ruxsat oynasini endi ko'rsatmaydi
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(SpeechPrefs.localized(newBase))
     }
@@ -45,7 +47,8 @@ class VoiceSetupActivity : Activity() {
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }
-        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_REQUEST_MIC, false) && !hasMic()) requestMic()
+        val askNow = runCatching { intent.getBooleanExtra(EXTRA_REQUEST_MIC, false) }.getOrDefault(false)
+        if (savedInstanceState == null && askNow && !hasMic()) requestMic()
     }
 
     override fun onResume() {
@@ -67,6 +70,7 @@ class VoiceSetupActivity : Activity() {
         step(R.id.setup_enable_state, enabled)
         step(R.id.setup_select_state, selected)
         step(R.id.setup_mic_state, hasMic())
+        if (micBlocked && !hasMic()) findViewById<TextView>(R.id.setup_mic_state).setText(R.string.ime_mic_blocked)
         step(R.id.setup_model_state, ModelManager.installedPack(this) != null)
     }
 
@@ -77,20 +81,20 @@ class VoiceSetupActivity : Activity() {
     private fun hasMic(): Boolean = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun requestMic() {
-        if (!hasMic()) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        if (hasMic()) return
+        if (micBlocked) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_MIC) return
-        // Tizim endi so'ramaydigan bo'lsa (ikki marta rad etilgan) — ilova sozlamalari ochiladi.
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_DENIED &&
+        // Ikki marta rad etilgan bo'lsa tizim so'ramaydi: ilova sozlamalari faqat KEYINGI bosishda ochiladi.
+        micBlocked = grantResults.firstOrNull() == PackageManager.PERMISSION_DENIED &&
             !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
-        ) {
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
-            )
-        }
         refresh()
     }
 

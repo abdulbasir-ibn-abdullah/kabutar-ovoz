@@ -21,7 +21,6 @@
     <string name="ime_enter_previous">Oldingi</string>
     <string name="ime_enter_done">Tayyor</string>
     <string name="ime_status_ready">Tayyor. Ovoz telefondan chiqmaydi.</string>
-    <string name="ime_status_listening">Tinglanmoqda… tugatish uchun yana bosing</string>
     <string name="ime_status_listening_auto">Tinglanmoqda · %1$s · avto</string>
     <string name="ime_status_listening_lang">Tinglanmoqda · %1$s</string>
     <string name="ime_status_finishing">Yakunlanmoqda…</string>
@@ -47,4 +46,8 @@
     <string name="ime_btn_select">Klaviaturani tanlash</string>
     <string name="ime_step_done">✓ Bajarildi</string>
     <string name="ime_step_todo">Hali bajarilmagan</string>
+    <string name="ime_status_preparing">Tayyorlanmoqda…</string>
+    <string name="ime_status_too_slow">Telefon jonli tanishga ulgurmayapti</string>
+    <string name="ime_status_silence">Bir daqiqa sukutdan keyin toʻxtatildi</string>
+    <string name="ime_mic_blocked">Ruxsat bloklangan. Ilova sozlamalarini ochish uchun tugmani yana bosing</string>
 </resources>

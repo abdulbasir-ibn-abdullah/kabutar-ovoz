@@ -21,7 +21,6 @@
     <string name="ime_enter_previous">Назад</string>
     <string name="ime_enter_done">Готово</string>
     <string name="ime_status_ready">Готово. Звук не покидает телефон.</string>
-    <string name="ime_status_listening">Слушаю… нажмите ещё раз, чтобы закончить</string>
     <string name="ime_status_listening_auto">Слушаю · %1$s · авто</string>
     <string name="ime_status_listening_lang">Слушаю · %1$s</string>
     <string name="ime_status_finishing">Завершаю…</string>
@@ -47,4 +46,8 @@
     <string name="ime_btn_select">Выбрать клавиатуру</string>
     <string name="ime_step_done">✓ Выполнено</string>
     <string name="ime_step_todo">Ещё не выполнено</string>
+    <string name="ime_status_preparing">Подготовка…</string>
+    <string name="ime_status_too_slow">Телефон не успевает распознавать вживую</string>
+    <string name="ime_status_silence">Остановлено после минуты тишины</string>
+    <string name="ime_mic_blocked">Разрешение заблокировано. Нажмите кнопку ещё раз, чтобы открыть настройки приложения</string>
 </resources>
