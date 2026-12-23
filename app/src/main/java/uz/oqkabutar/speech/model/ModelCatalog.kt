@@ -75,8 +75,10 @@ object ModelCatalog {
     /** Telefon tiliga qarab birinchi ishga tushishda taklif qilinadigan model. */
     fun suggestFor(locale: String): ModelPack = if (locale in setOf("ru", "en", "uk", "be", "kk")) EN_RU else UZ
 
-    /** Barcha ma'lum fayllar (fayldan o'rnatishda sha256 bo'yicha taniladi). */
-    val ALL_FILES: List<ModelFile> get() = PACKS.map { it.asr } + VAD + LID + VOICE_UZ
+    /** Nutqni aniqlash fayllari: asosiy ekrandagi "Fayldan o'rnatish" shularni sha256 bo'yicha taniydi. */
+    val SPEECH_FILES: List<ModelFile> get() = PACKS.map { it.asr } + VAD + LID
+
+    val ALL_FILES: List<ModelFile> get() = SPEECH_FILES + VOICE_UZ
 
     /** O'zbek yozuvi sozlamasi -> `uz.tzf` ichidagi til kodi. */
     fun uzModelLang(script: String): String = when (script) {

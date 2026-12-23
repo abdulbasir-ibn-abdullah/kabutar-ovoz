@@ -26,4 +26,9 @@
     <string name="tts_no_space">not enough free space on the phone</string>
     <string name="tts_no_network">no internet connection</string>
     <string name="tts_unknown_file">this is not the voice file of this app version</string>
+    <string name="licences_title">Licences</string>
+    <string name="tts_credit">Voice: Piper uz_UZ-cv30fd02-medium. Recordings: Mozilla Common Voice 27.0, Uzbek (CC0): https://commonvoice.mozilla.org\n\nTrained further from a voice based on the Hi-Fi TTS dataset by E. Bakhturina, V. Lavrukhin, B. Ginsburg and Y. Zhang (CC BY 4.0, modified): https://www.openslr.org/109/ , https://creativecommons.org/licenses/by/4.0/</string>
+    <string name="tts_audio_busy">Another app is using the sound right now (a call, for example). Try again later.</string>
+    <string name="tts_voice_damaged">The voice file is damaged and was deleted. Install the voice again.</string>
+    <string name="tts_voice_not_loaded">The voice file is fine, but the voice could not be loaded. Close other apps and try again.</string>
 </resources>

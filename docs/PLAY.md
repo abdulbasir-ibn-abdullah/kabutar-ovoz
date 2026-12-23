@@ -8,7 +8,7 @@ the Console disagree, the Console wins. `<...>` marks a value the owner fills in
 | # | What | Why |
 |---|---|---|
 | 1 | Decide the app signing key (section 1) **before any release**, including test tracks | Kabutar trusts one certificate; the wrong choice cannot be repaired by the app |
-| 2 | Put the voice file and `MODEL_CARD.txt` on the server (`MODELS.md`) | Both URLs returned 404 on 2026-12-23, so read-aloud, which the listing and release notes advertise, would fail in review |
+| 2 | Put the voice file and `MODEL_CARD.txt` on the server (`MODELS.md`) | DONE: both URLs answer 200 with the right size (2026-12-23) |
 | 3 | Publish the privacy policy (section 5) at a public URL | Required for every app. `oq-kabutar.uz/privacy` is Kabutar's policy, not this app's |
 | 4 | Test the release build on an Android 15 or 16 phone (section 7) | Not tested on any device |
 | 5 | Keep the GitHub repository public and publish the `v0.2.0` release | GPL-3.0 source for what Play distributes (the AAB and the APK are one build) |

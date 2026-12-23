@@ -38,6 +38,7 @@ import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.ModelPack
 import uz.oqkabutar.speech.model.SpeechPrefs
 import uz.oqkabutar.speech.tts.TtsActivity
+import uz.oqkabutar.speech.ui.LicencesActivity
 import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
@@ -333,6 +334,7 @@ class MainActivity : Activity() {
             getString(R.string.settings_mic, micLabel(SpeechPrefs.micSource(this))),
             getString(R.string.settings_ui_lang, uiLangLabel(SpeechPrefs.uiLang(this))),
             getString(R.string.ime_settings_item),
+            getString(R.string.licences_title),
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.settings)
@@ -343,6 +345,7 @@ class MainActivity : Activity() {
                     2 -> chooseMic()
                     3 -> chooseUiLang()
                     4 -> startActivity(Intent(this, VoiceSetupActivity::class.java))
+                    5 -> startActivity(Intent(this, LicencesActivity::class.java))
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -462,7 +465,7 @@ class MainActivity : Activity() {
         setButtons(false)
         statusView.setText(R.string.model_importing)
         thread(name = "speech-import") {
-            val r = runCatching { ModelManager.importFrom(applicationContext, uri) }
+            val r = runCatching { ModelManager.importFrom(applicationContext, uri, ModelCatalog.SPEECH_FILES) }
             onModelChanged(r.exceptionOrNull())
         }
     }

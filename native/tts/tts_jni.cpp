@@ -4,7 +4,7 @@
 // JNI bridge: uz.oqkabutar.speech.tts.TtsNative -> libpiper. espeak-ng keeps global state, so every call must come
 // from the single TTS thread (TtsEngine). No text, phonemes or audio are ever logged here.
 #include <jni.h>
-#include <unistd.h>
+#include <sys/stat.h>
 
 #include <exception>
 #include <string>
@@ -33,12 +33,18 @@ std::string to_string(JNIEnv *env, jstring value) {
     return out;
 }
 
+// A cut-off copy can leave an empty file, which the libraries below do not survive.
+bool usable(const std::string &path) {
+    struct stat info{};
+    return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
+}
+
 // espeak_Initialize() calls exit() when its data is missing, and a missing dictionary (Uzbek, or English, which it
 // uses for symbols) crashes it later. Either would kill the app: check the files first.
 bool has_espeak_data(const std::string &dir) {
     for (const char *name : {"phontab", "phonindex", "phondata", "intonations", "uz_dict", "en_dict", "lang/trk/uz",
                              "lang/gmw/en"}) {
-        if (access((dir + "/" + name).c_str(), R_OK) != 0) return false;
+        if (!usable(dir + "/" + name)) return false;
     }
     return true;
 }
@@ -56,7 +62,7 @@ JNIEXPORT jlong JNICALL Java_uz_oqkabutar_speech_tts_TtsNative_load(JNIEnv *env,
     const std::string model_path = to_string(env, model);
     const std::string config_path = to_string(env, config);
     const std::string data_path = to_string(env, espeak_data);
-    if (access(model_path.c_str(), R_OK) != 0 || access(config_path.c_str(), R_OK) != 0) {
+    if (!usable(model_path) || !usable(config_path)) {
         fail(env, "voice_missing");
         return 0;
     }

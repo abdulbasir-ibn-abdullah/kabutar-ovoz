@@ -38,6 +38,11 @@
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".ui.LicencesActivity"
+            android:exported="false"
+            android:label="@string/licences_title" />
+
         <!-- Kabutar uchun ovoz -> matn (AIDL ISpeechService). Himoya: har tranzaksiyada kodda sertifikat ruxsat ro'yxati (CallerCheck). -->
         <service
             android:name=".service.SpeechService"

@@ -88,12 +88,18 @@ jobs:
           aab=app/build/outputs/bundle/release/app-release.aab
           bash tools/check_contents.sh "$apk"
           bash tools/check_contents.sh "$aab" base/
+          zipalign="$(ls -d "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
+          "$zipalign" -c -P 16 4 "$apk"
+      - name: Pack the text-to-speech source (dry run)
+        if: steps.ver.outputs.release != 'true'
+        run: bash tools/pack_tts_source.sh "$RUNNER_TEMP/tts-source"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.ver.outputs.release != 'true'
         with:
           name: dryrun-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 7
 
   # ---------------------------------------------------------------------------------------------------------------
   # 2. Signed build. Tag runs only. `environment: release` = owner approval + the only place the secrets exist.
@@ -275,6 +281,7 @@ jobs:
           name: release-files
           path: dist/
           if-no-files-found: error
+          retention-days: 7 # only a hand-over to the next job; the files live on in the GitHub Release
 
   # ---------------------------------------------------------------------------------------------------------------
   # 3. Draft release. No secrets here; always a draft (the owner publishes by hand).

@@ -2,15 +2,21 @@
 // Copyright (C) 2026 kabutar-ovoz contributors
 package uz.oqkabutar.speech.tts
 
+import android.annotation.TargetApi
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.Spanned
+import android.text.util.Linkify
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -21,6 +27,7 @@ import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
 import uz.oqkabutar.speech.tts.TtsSession.Problem
 import uz.oqkabutar.speech.tts.TtsSession.State
+import uz.oqkabutar.speech.ui.LicencesActivity
 import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
@@ -42,7 +49,12 @@ class TtsActivity : Activity() {
     private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private var hasFocus = false
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) TtsSession.stop()
+        if (TtsRules.stopsOnFocus(change)) TtsSession.stop()
+    }
+
+    /** Headphones pulled out or Bluetooth lost: do not continue aloud through the loudspeaker. */
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = TtsSession.stop()
     }
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(SpeechPrefs.localized(newBase))
@@ -68,14 +80,24 @@ class TtsActivity : Activity() {
     override fun onStart() {
         super.onStart()
         TtsSession.onChange = ::render
+        TtsSession.keepEngine()
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisyReceiver, filter, RECEIVER_NOT_EXPORTED) else registerReceiver(noisyReceiver, filter)
         render()
     }
 
     override fun onStop() {
         super.onStop()
+        unregisterReceiver(noisyReceiver)
         TtsSession.onChange = null
         TtsSession.stop()
         dropFocus()
+        TtsSession.releaseEngineLater()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        TtsSession.onTrimMemory(level)
     }
 
     override fun onDestroy() {
@@ -106,17 +128,39 @@ class TtsActivity : Activity() {
             toast(getString(R.string.tts_nothing))
             return
         }
-        @Suppress("DEPRECATION") // AudioFocusRequest needs API 26
-        hasFocus = audio.requestAudioFocus(
-            focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
-        ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        TtsSession.speak(this, sentences)
+        TtsRules.playIfGranted(
+            requestFocus(),
+            play = {
+                hasFocus = true
+                TtsSession.speak(this, sentences)
+            },
+            refused = { toast(getString(R.string.tts_audio_busy)) },
+        )
     }
 
-    @Suppress("DEPRECATION")
+    private fun requestFocus(): Int {
+        if (Build.VERSION.SDK_INT >= 26) return audio.requestAudioFocus(focusRequest())
+        @Suppress("DEPRECATION")
+        return audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+    }
+
+    /** Requests with the same listener are the same request for the system, so none has to be kept. */
+    @TargetApi(26)
+    private fun focusRequest() = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(AudioTrackSink.ATTRIBUTES)
+        .setWillPauseWhenDucked(true) // otherwise Android lowers the volume itself and does not tell us
+        .setOnAudioFocusChangeListener(focusListener)
+        .build()
+
     private fun dropFocus() {
-        if (hasFocus) audio.abandonAudioFocus(focusListener)
+        if (!hasFocus) return
         hasFocus = false
+        if (Build.VERSION.SDK_INT >= 26) {
+            audio.abandonAudioFocusRequest(focusRequest())
+        } else {
+            @Suppress("DEPRECATION")
+            audio.abandonAudioFocus(focusListener)
+        }
     }
 
     private fun render() {
@@ -139,7 +183,11 @@ class TtsActivity : Activity() {
         if (!TtsNative.available) return getString(R.string.tts_unavailable)
         return when (val problem = TtsSession.problem) {
             is Problem.Install -> getString(R.string.tts_install_failed, reason(problem.code))
-            is Problem.Speech -> getString(R.string.tts_failed, problem.code)
+            is Problem.Speech -> when (problem.code) {
+                "voice_damaged" -> getString(R.string.tts_voice_damaged)
+                "voice_not_loaded" -> getString(R.string.tts_voice_not_loaded)
+                else -> getString(R.string.tts_failed, problem.code)
+            }
             null -> if (ModelManager.hasVoice(this)) getString(R.string.tts_ready) else getString(R.string.tts_no_voice, VOICE_MB)
         }
     }
@@ -154,6 +202,8 @@ class TtsActivity : Activity() {
     private fun showVoiceDialog() {
         if (!TtsNative.available || TtsSession.state != State.Idle) return
         val builder = AlertDialog.Builder(this).setTitle(R.string.tts_voice_title).setNegativeButton(R.string.cancel, null)
+            .setNeutralButton(R.string.licences_title) { _, _ -> startActivity(Intent(this, LicencesActivity::class.java)) }
+            .setView(creditView())
         if (ModelManager.hasVoice(this)) {
             builder.setPositiveButton(R.string.tts_delete) { _, _ -> TtsSession.deleteVoice(this) }
         } else {
@@ -161,6 +211,14 @@ class TtsActivity : Activity() {
             builder.setItems(items) { _, which -> if (which == 0) TtsSession.download(this) else pickFile() }
         }
         builder.show()
+    }
+
+    /** Who made the voice, with working links (required by CC BY 4.0). */
+    private fun creditView() = TextView(this).apply {
+        val side = (24 * resources.displayMetrics.density).toInt()
+        setPadding(side, side / 3, side, 0)
+        setText(R.string.tts_credit)
+        Linkify.addLinks(this, Linkify.WEB_URLS) // also makes the links tappable
     }
 
     private fun pickFile() {

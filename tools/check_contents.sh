@@ -30,6 +30,9 @@ done
 for f in tts/espeak-ng-data/uz_dict tts/espeak-ng-data/phonindex licenses/onnxruntime-ThirdPartyNotices.txt; do
   unzip -p "$archive" "${prefix}assets/$f" | cmp - "$tts/assets/$f" || fail "assets/$f differs from native/prebuilt-tts"
 done
+for f in LICENSE:LICENSE.txt NOTICE:NOTICE.txt THIRD_PARTY_NOTICES.md:THIRD_PARTY_NOTICES.md; do
+  unzip -p "$archive" "${prefix}assets/licenses/${f#*:}" | cmp - "$root/${f%%:*}" || fail "assets/licenses/${f#*:} differs"
+done
 unzip -p "$archive" "${prefix}lib/arm64-v8a/libkabutar_tts.so" > "$tmp/tts.so"
 grep -aq 'Java_uz_oqkabutar_speech_tts_TtsNative_load' "$tmp/tts.so" \
   || fail "libkabutar_tts.so does not export the TtsNative JNI symbols"
