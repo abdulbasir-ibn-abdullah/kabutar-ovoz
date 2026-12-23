@@ -23,7 +23,13 @@
   Cyrillic), listen, stop. Piper voice through libpiper 1.9.2 + espeak-ng with the "ch" fix + ONNX Runtime 1.22.0
   (`native/build_piper.sh`, reasons in `RESEARCH.md`). Off until the user downloads the voice (58 MB) or installs it from
   a file. Builds without the native part show "no speech engine". AIDL and trust lists unchanged. Checked on the PC only
-  (`tools/check_tts.sh`), NOT on a phone; the voice file is not on the server yet.
+  (`tools/check_tts.sh`), NOT on a phone. The voice file and its `MODEL_CARD.txt` are on the server (checked 2026-12-23).
+- **Text-to-speech review fixes (2026-12-23):** Licences screen (settings, voice dialog) with every text in
+  `assets/licenses/`, voice credits with links; one install at a time with its own temporary file, synced before the rename, free-space
+  check, clean-up after a killed process (`ModelStore`); unpacked espeak-ng data is compared with the APK once per process
+  (`BundledData`); empty files refused in JNI; no speech without audio focus, stop on ducking and on unplugged
+  headphones; voice memory freed a minute after leaving the screen or under memory pressure; a voice that does not load
+  is checked and deleted only if its sha256 is wrong. JVM tests only, no phone run.
 
 - **Voice keyboard (IME), not yet tried on a phone:** `ime/VoiceIme` (mic, Auto/UZ/RU/EN, Uzbek script, "Keyboard"
   button back to the previous keyboard, space, backspace with repeat, enter following the editor action), partial text
