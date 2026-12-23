@@ -21,3 +21,4 @@ keystore.b64
 .env
 native/target-tts/
 native/prebuilt-tts/
+app/.cxx/

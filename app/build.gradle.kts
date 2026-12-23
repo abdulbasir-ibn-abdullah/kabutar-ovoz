@@ -106,6 +106,8 @@ android {
             jniLibs.srcDir(ttsPrebuilt.resolve("jniLibs"))
             assets.srcDir(ttsPrebuilt.resolve("assets"))
         }
+        // Already stripped (build_piper.sh) or shipped unmodified (ONNX Runtime): package byte for byte, release.yml checks it.
+        packaging.jniLibs.keepDebugSymbols += setOf("**/libkabutar_tts.so", "**/libonnxruntime.so")
     }
 
     signingConfigs {
