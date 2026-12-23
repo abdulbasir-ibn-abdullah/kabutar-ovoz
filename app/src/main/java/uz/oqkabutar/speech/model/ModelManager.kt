@@ -10,7 +10,6 @@ import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
 /**
@@ -26,7 +25,17 @@ object ModelManager {
 
     class ModelException(val code: String) : Exception(code)
 
-    fun dir(ctx: Context): File = File(ctx.filesDir, "models").apply { mkdirs() }
+    @Volatile private var opened: ModelStore? = null
+
+    /** One store per process. Opening it removes leftovers of a killed process before any install can start. */
+    private fun store(ctx: Context): ModelStore = opened ?: synchronized(this) {
+        opened ?: ModelStore(File(ctx.applicationContext.filesDir, "models").apply { mkdirs() }).also {
+            it.cleanStale()
+            opened = it
+        }
+    }
+
+    fun dir(ctx: Context): File = store(ctx).dir.apply { mkdirs() }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -50,6 +59,21 @@ object ModelManager {
     fun vadFile(ctx: Context) = File(dir(ctx), ModelCatalog.VAD.name)
     fun lidFile(ctx: Context) = File(dir(ctx), ModelCatalog.LID.name)
 
+    // --- Text-to-speech voice: one optional file, downloaded only when the user asks for it (TtsActivity) ---
+
+    fun file(ctx: Context, f: ModelFile) = File(dir(ctx), f.name)
+    fun hasVoice(ctx: Context): Boolean = isPresent(ctx, ModelCatalog.VOICE_UZ)
+    fun deleteVoice(ctx: Context) = file(ctx, ModelCatalog.VOICE_UZ).delete()
+
+    /** For a voice that did not load (background thread). True: the file was damaged and is gone now. */
+    fun deleteVoiceIfDamaged(ctx: Context): Boolean = store(ctx).deleteIfDamaged(ModelCatalog.VOICE_UZ)
+
+    /** Background thread. Error codes as in [download]. */
+    fun downloadVoice(ctx: Context, progress: (Int) -> Unit) {
+        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VOICE_UZ), progress) }
+        progress(100)
+    }
+
     /** Paket modelini o'chiradi (VAD/tinylid boshqa paketga ham kerak — qoladi). */
     fun delete(ctx: Context, pack: ModelPack) {
         File(dir(ctx), pack.asr.name).delete()
@@ -63,11 +87,10 @@ object ModelManager {
     /**
      * Serverdan yuklaydi (fon oqimida chaqiring): paket modeli + yetishmayotgan VAD va tinylid. progress(0..100).
      * Asosiy paket hali yo'q bo'lsa shu paket asosiy bo'ladi.
-     * Xato kodlari: http_<kod>, network, too_big, bad_checksum.
+     * Xato kodlari: http_<kod>, network, no_space, too_big, bad_checksum.
      */
     fun download(ctx: Context, pack: ModelPack, progress: (Int) -> Unit) {
-        // Fondagi tinylid yuklash bilan bir xil .part faylga yozilmasin.
-        synchronized(lidLock) { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), progress) }
+        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), progress) }
         if (installedPackOrNull(ctx) == null) select(ctx, pack)
         progress(100)
     }
@@ -77,9 +100,9 @@ object ModelManager {
      * (yoki "Fayldan o'rnatish" bilan) o'rnatilgan bo'lsa u yo'q bo'ladi — shunda til hech qachon almashmasdi
      * (2026-12-21 telefon sinovi). Fon oqimida. true — tayyor.
      */
-    fun ensureLid(ctx: Context): Boolean = synchronized(lidLock) {
-        if (hasLid(ctx)) return true
-        return try {
+    fun ensureLid(ctx: Context): Boolean = store(ctx).exclusive {
+        if (hasLid(ctx)) return@exclusive true
+        try {
             downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID)) {}
             Log.i(TAG, "model_download lid_ready")
             hasLid(ctx)
@@ -89,14 +112,13 @@ object ModelManager {
         }
     }
 
-    private val lidLock = Any()
-
     private fun downloadFiles(ctx: Context, wanted: List<ModelFile>, progress: (Int) -> Unit) {
         val files = wanted.filter { !isPresent(ctx, it) }
+        if (files.isNotEmpty()) store(ctx).requireSpace(files.sumOf { it.size })
         val total = files.sumOf { it.size }.coerceAtLeast(1)
         var done = 0L
         for (f in files) {
-            val url = URL(ModelCatalog.MODEL_BASE_URL + f.remote)
+            val url = URL(f.baseUrl + f.remote)
             Log.i(TAG, "model_download start file=${f.name}")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
@@ -113,7 +135,7 @@ object ModelManager {
                 val base = done
                 conn.inputStream.use { raw ->
                     val input = if (f.remote.endsWith(".gz")) GZIPInputStream(BufferedInputStream(raw), 64 * 1024) else raw
-                    writeVerified(ctx, input, f) { written -> progress(((base + written) * 100 / total).toInt()) }
+                    store(ctx).install(input, listOf(f), "bad_checksum") { written -> progress(((base + written) * 100 / total).toInt()) }
                 }
                 done += f.size
             } catch (e: ModelException) {
@@ -129,28 +151,21 @@ object ModelManager {
 
     /**
      * Sinov uchun: foydalanuvchi tanlagan fayldan (.tzf yoki .tzf.gz, silero_vad.onnx(.gz)) o'rnatish.
-     * Fayl FAQAT sha256'i katalogdagi biriga to'g'ri kelsa qabul qilinadi. Qaytaradi: tanilgan fayl.
+     * Fayl FAQAT sha256'i [expected] dagi biriga to'g'ri kelsa qabul qilinadi. Qaytaradi: tanilgan fayl.
      */
-    fun importFrom(ctx: Context, uri: Uri): ModelFile {
-        val tmp = File(dir(ctx), "import.part")
-        try {
-            val sha = ctx.contentResolver.openInputStream(uri)?.use { raw ->
-                val bin = BufferedInputStream(raw, 64 * 1024)
-                bin.mark(2)
-                val gz = bin.read() == 0x1f && bin.read() == 0x8b
-                bin.reset()
-                val input: InputStream = if (gz) GZIPInputStream(bin, 64 * 1024) else bin
-                copyHashed(input, tmp, ModelCatalog.ALL_FILES.maxOf { it.size }) {}
-            } ?: throw ModelException("unreadable")
-            val match = ModelCatalog.ALL_FILES.firstOrNull { it.sha256 == sha && it.size == tmp.length() }
-                ?: throw ModelException("unknown_file")
-            if (!tmp.renameTo(File(dir(ctx), match.name))) throw ModelException("io")
-            ModelCatalog.PACKS.firstOrNull { it.asr == match }?.let { if (installedPackOrNull(ctx) == null) select(ctx, it) }
-            Log.i(TAG, "model_import file=${match.name}")
-            return match
-        } finally {
-            tmp.delete()
-        }
+    fun importFrom(ctx: Context, uri: Uri, expected: List<ModelFile>): ModelFile = store(ctx).exclusive {
+        store(ctx).requireSpace(expected.maxOf { it.size })
+        val match = ctx.contentResolver.openInputStream(uri)?.use { raw ->
+            val bin = BufferedInputStream(raw, 64 * 1024)
+            bin.mark(2)
+            val gz = bin.read() == 0x1f && bin.read() == 0x8b
+            bin.reset()
+            val input: InputStream = if (gz) GZIPInputStream(bin, 64 * 1024) else bin
+            store(ctx).install(input, expected, "unknown_file")
+        } ?: throw ModelException("unreadable")
+        ModelCatalog.PACKS.firstOrNull { it.asr == match }?.let { if (installedPackOrNull(ctx) == null) select(ctx, it) }
+        Log.i(TAG, "model_import file=${match.name}")
+        match
     }
 
     private fun installedPackOrNull(ctx: Context): ModelPack? =
@@ -158,41 +173,5 @@ object ModelManager {
 
     private fun select(ctx: Context, pack: ModelPack) {
         prefs(ctx).edit().putString(KEY_PACK, pack.id).apply()
-    }
-
-    private fun writeVerified(ctx: Context, input: InputStream, f: ModelFile, onBytes: (Long) -> Unit) {
-        val part = File(dir(ctx), f.name + ".part")
-        try {
-            val sha = copyHashed(input, part, f.size, onBytes)
-            if (part.length() != f.size || sha != f.sha256) throw ModelException("bad_checksum")
-            val target = File(dir(ctx), f.name)
-            target.delete()
-            if (!part.renameTo(target)) throw ModelException("io")
-        } finally {
-            part.delete()
-        }
-    }
-
-    /** Nusxalaydi va sha256 hisoblaydi; [maxBytes] dan oshsa to'xtaydi. */
-    private fun copyHashed(input: InputStream, out: File, maxBytes: Long, onBytes: (Long) -> Unit): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        var written = 0L
-        var lastReport = 0L
-        out.outputStream().use { os ->
-            val buf = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                written += n
-                if (written > maxBytes) throw ModelException("too_big")
-                md.update(buf, 0, n)
-                os.write(buf, 0, n)
-                if (written - lastReport > 512 * 1024) {
-                    lastReport = written
-                    onBytes(written)
-                }
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
     }
 }

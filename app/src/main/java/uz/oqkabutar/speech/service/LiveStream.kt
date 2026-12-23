@@ -5,6 +5,7 @@ package uz.oqkabutar.speech.service
 import android.content.Context
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import uz.oqkabutar.speech.ISpeechCallback
 import uz.oqkabutar.speech.audio.AutoGain
@@ -30,6 +31,7 @@ class LiveStream(
     private val pfd: ParcelFileDescriptor,
     private val callbackBinder: IBinder,
     val ownerUid: Int,
+    private val onStalled: (LiveStream) -> Unit,
     private val onDone: (LiveStream) -> Unit,
 ) {
     companion object {
@@ -37,6 +39,7 @@ class LiveStream(
         private const val CHUNK = 5120 // 0.32 s
         private const val MAX_SAMPLES = 16_000L * 15 * 60 // 15 daqiqa
         private const val STUCK_MS = 3_000L
+        private const val WATCH_STEP_MS = 500L
         private const val MAX_PENDING = 50 // ~16 s orqada qolsa (sekin telefon) — sessiya to'xtatiladi
     }
 
@@ -55,6 +58,9 @@ class LiveStream(
 
     @Volatile private var cancelled = false
     @Volatile private var ended = false
+    @Volatile private var readDone = false // pipe o'qish tugadi (bloklanib qolmagan)
+    @Volatile private var total = 0L // o'qilgan namunalar
+    @Volatile private var watchdog: StreamWatchdog? = null
     private var held = false // ModelHub sessiya hisobi; faqat worker'da
     private val death = IBinder.DeathRecipient {
         Log.i(TAG, "live_stream caller_died id=$id")
@@ -86,7 +92,7 @@ class LiveStream(
                 if (!autoDetect && first != startLang) pendingNotice = LiveEventJson.of(LiveEvent.PackMissing(startLang))
                 null
             } catch (e: Exception) {
-                Log.w(TAG, "live_stream start failed", e)
+                Log.w(TAG, "live_stream start failed: ${e.javaClass.simpleName}")
                 "engine_not_ready"
             }
         }
@@ -99,7 +105,9 @@ class LiveStream(
         }
         pendingNotice?.let { n -> ModelHub.worker.execute { if (!cancelled) send(n) } }
         pendingNotice = null
+        watchdog = StreamWatchdog(SystemClock.elapsedRealtime())
         thread(name = "speech-pipe") { readLoop() }
+        thread(name = "speech-watchdog") { watch() }
         Log.i(TAG, "live_stream start id=$id lang=$lang auto=$auto")
         return null
     }
@@ -124,7 +132,7 @@ class LiveStream(
             try {
                 r.reconfigure(lang)
             } catch (e: Exception) {
-                Log.w(TAG, "live_stream options failed", e)
+                Log.w(TAG, "live_stream options failed: ${e.javaClass.simpleName}")
             }
             // Haqiqiy holat Kabutar'ga: avtomatik aniqlash ishlayaptimi (til aniqlash modeli yo'q bo'lsa — yo'q).
             if (!cancelled) {
@@ -136,11 +144,13 @@ class LiveStream(
 
     /** Chaqiruvchi to'xtatdi: pipe EOF bo'lgach oxirgi so'zlar yakunlanadi. EOF kelmasa — majburan yopiladi. */
     fun stop() {
+        watchdog?.onStop(SystemClock.elapsedRealtime())
         closeIfStuck()
     }
 
     fun cancel() {
         cancelled = true
+        watchdog?.onStop(SystemClock.elapsedRealtime())
         closeIfStuck(0)
     }
 
@@ -151,10 +161,30 @@ class LiveStream(
         }
     }
 
+    /** Ovoz kelmay qolsa sessiyani bekor qiladi; bloklangan `read` uyg'onmasa sessiyani o'zi yakunlaydi. */
+    private fun watch() {
+        val w = watchdog ?: return
+        while (!ended && !readDone) {
+            Thread.sleep(WATCH_STEP_MS)
+            if (ended || readDone) return
+            when (w.check(SystemClock.elapsedRealtime())) {
+                StreamWatchdog.Action.CANCEL -> {
+                    Log.i(TAG, "live_stream stalled id=$id")
+                    onStalled(this)
+                }
+                StreamWatchdog.Action.FORCE_END -> {
+                    Log.i(TAG, "live_stream force_end id=$id")
+                    ModelHub.worker.execute { complete(null) }
+                    return
+                }
+                StreamWatchdog.Action.NONE -> Unit
+            }
+        }
+    }
+
     private fun readLoop() {
         val gain = AutoGain()
         val bytes = ByteArray(CHUNK * 2)
-        var total = 0L
         var error: String? = null
         try {
             ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
@@ -163,6 +193,7 @@ class LiveStream(
                     while (got < bytes.size) {
                         val n = input.read(bytes, got, bytes.size - got)
                         if (n < 0) break
+                        if (n > 0) watchdog?.onBytes(SystemClock.elapsedRealtime())
                         got += n
                     }
                     val samples = got / 2
@@ -191,24 +222,30 @@ class LiveStream(
         } catch (e: IOException) {
             if (!cancelled) Log.i(TAG, "live_stream pipe closed: ${e.message}")
         }
+        readDone = true
         val err = error
-        ModelHub.worker.execute {
-            val r = rec
-            rec = null
-            try {
-                if (err != null) send(LiveEventJson.error(err))
-                if (cancelled) r?.cancel() else r?.finish()
-            } catch (e: Exception) {
-                Log.w(TAG, "live_stream finish failed", e)
-                r?.cancel()
-            }
-            ended = true
-            releaseHub()
-            runCatching { callbackBinder.unlinkToDeath(death, 0) }
-            Log.i(TAG, "live_stream end id=$id cancelled=$cancelled samples=$total")
-            onDone(this) // "final"dan OLDIN: chaqiruvchi darhol yangisini boshlasa "busy" olmasin
-            send(LiveEventJson.final())
+        ModelHub.worker.execute { complete(err) }
+    }
+
+    /** Faqat worker'da; bir marta (o'qish oqimi yoki qo'riqchi — qaysi biri oldin). */
+    private fun complete(err: String?) {
+        if (ended) return
+        ended = true
+        val r = rec
+        rec = null
+        try {
+            if (err != null) send(LiveEventJson.error(err))
+            if (cancelled) r?.cancel() else r?.finish()
+        } catch (e: Exception) {
+            Log.w(TAG, "live_stream finish failed: ${e.javaClass.simpleName}")
+            r?.cancel()
         }
+        releaseHub()
+        runCatching { callbackBinder.unlinkToDeath(death, 0) }
+        Log.i(TAG, "live_stream end id=$id cancelled=$cancelled samples=$total")
+        cancelled = true // kech uyg'ongan o'qish oqimi chiqib ketsin
+        onDone(this) // "final"dan OLDIN: chaqiruvchi darhol yangisini boshlasa "busy" olmasin
+        send(LiveEventJson.final())
     }
 
     private fun releaseHub() {
@@ -225,7 +262,7 @@ class LiveStream(
         try {
             r.push(f)
         } catch (e: Exception) {
-            Log.w(TAG, "live_stream push failed", e)
+            Log.w(TAG, "live_stream push failed: ${e.javaClass.simpleName}")
             r.cancel()
             rec = null
             send(LiveEventJson.error("engine_failed"))

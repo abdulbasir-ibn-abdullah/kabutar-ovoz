@@ -24,7 +24,17 @@ sealed class AsrEvent {
 
 object AsrEventParser {
     /** `[{"type":"commit","words":[...]}, ...]` -> hodisalar. Noma'lum turlar (masalan `replace`) tashlanadi. */
-    fun parse(json: String): List<AsrEvent> {
+    /**
+     * Buzuq JSON — `IllegalStateException("bad_asr_json")`, sababsiz: `JSONException` xabari kirish matnini (tanilgan
+     * so'zlarni) o'z ichiga oladi va logga tushib qolishi mumkin.
+     */
+    fun parse(json: String): List<AsrEvent> = try {
+        parseArray(json)
+    } catch (e: org.json.JSONException) {
+        throw IllegalStateException("bad_asr_json")
+    }
+
+    private fun parseArray(json: String): List<AsrEvent> {
         if (json.isBlank()) return emptyList()
         val arr = JSONArray(json)
         val out = ArrayList<AsrEvent>(arr.length())

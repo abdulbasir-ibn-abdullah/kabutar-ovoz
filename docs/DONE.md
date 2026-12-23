@@ -19,9 +19,42 @@
   `-PverName/-PverCode`, README "Release" section. Verified locally: minifyReleaseWithR8 + assembleRelease (lint
   skipped offline), unit tests. Not run: a real CI run, a minified build with the real engine on a device.
 - **Trust list fix (2026-12-22):** replaced the unverified guessed Play App Signing SHA-256 with the real one read from Play Console > App integrity; the guess is removed everywhere; tests assert it is untrusted and that `.pentest` stays upload-key only.
+- **Text-to-speech, Uzbek (2026-12-23):** separate screen (`tts/TtsActivity`): type or paste text (Latin, 2027 Latin or
+  Cyrillic), listen, stop. Piper voice through libpiper 1.9.2 + espeak-ng with the "ch" fix + ONNX Runtime 1.22.0
+  (`native/build_piper.sh`, reasons in `RESEARCH.md`). Off until the user downloads the voice (58 MB) or installs it from
+  a file. Builds without the native part show "no speech engine". AIDL and trust lists unchanged. Checked on the PC only
+  (`tools/check_tts.sh`), NOT on a phone. The voice file and its `MODEL_CARD.txt` are on the server (checked 2026-12-23).
+- **Text-to-speech review fixes (2026-12-23):** Licences screen (settings, voice dialog) with every text in
+  `assets/licenses/`, voice credits with links; one install at a time with its own temporary file, synced before the rename, free-space
+  check, clean-up after a killed process (`ModelStore`); unpacked espeak-ng data is compared with the APK once per process
+  (`BundledData`); empty files refused in JNI; no speech without audio focus, stop on ducking and on unplugged
+  headphones; voice memory freed a minute after leaving the screen or under memory pressure; a voice that does not load
+  is checked and deleted only if its sha256 is wrong. JVM tests only, no phone run.
+
+- **Voice keyboard (IME), not yet tried on a phone:** `ime/VoiceIme` (mic, Auto/UZ/RU/EN, Uzbek script, "Keyboard"
+  button back to the previous keyboard, space, backspace with repeat, enter following the editor action), partial text
+  as composing text, no recording in password fields, recording stops on hide / screen off / field change; setup screen
+  `ime/VoiceSetupActivity`. App screen, AIDL live stream and keyboard share one engine lease (`EngineLease`), so
+  `startStream` also answers `busy` while the app or the keyboard is recording. Spacing rules moved to `live/TextJoin`.
+  Covered by JVM tests only (text state machine, password detection, enter action, lease, cycles).
+  - Voice-subtype jump from another keyboard's mic key (`res/xml/method.xml`), **expectation only, unverified**: may
+    work with HeliBoard, OpenBoard and AOSP-based keyboards; not expected with Gboard, Samsung Keyboard or SwiftKey,
+    which use their own voice input.
+
+- Keyboard security-review fixes: bounded audio queue, recording stops when the app clears the field, after 60 s of
+  silence and keeps the screen on only while recording; AIDL live-stream watchdog; no exception messages that could
+  carry recognized text in logs; setup screen not exported; locale-only UI override. JVM tests only, no phone run.
 
 Not yet done: see `PLAN.md`.
 
 ## Trust list v2 (2026-12-23): correction
 The 2026-12-22 entry calling 11C80697... a guess is WRONG: it is Kabutar's original Play App Signing key, read from a Play-installed APK. Play Console shows it under previous keys. Never remove it. v0.1.0/v0.1.1 refuse Play-installed Kabutar; fixed for v0.1.2. Verify certificates from an installed APK, not only the Console.
 Open (unverified): if Android ever reports two current signers for Play's post-quantum upgrade, SignerDigests denies it (multi_signer); test on such a device before that rollout.
+
+## Google Play preparation (2026-12-23)
+- `release.yml` also builds a signed AAB (same key), verifies its signature (`tools/verify_aab.sh`) and contents
+  (`tools/check_contents.sh`, used for APK and AAB, includes 16 KB alignment) and attaches it with its sha256.
+- compileSdk/targetSdk 36 (AGP 8.9.2 already supports it); insets handled in code (`ui/SystemInsets`), which also
+  restores the layout padding that `fitsSystemWindows` replaced; language split disabled in the bundle.
+- `PLAY.md`: listing, release notes, Data safety, privacy policy draft, signing decision.
+- Checked on the PC only (tests, debug-signed release build). NOT run: real CI, any phone or emulator.

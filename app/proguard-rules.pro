@@ -7,6 +7,8 @@
 # its only FindClass/GetMethodID targets are JDK classes (java/lang/IllegalStateException, java/lang/String).
 -keepclasseswithmembernames class * { native <methods>; }
 -keep class uz.oqkabutar.speech.engine.TinyAsrNative { *; }
+# Same for libkabutar_tts.so (native/tts/tts_jni.cpp).
+-keep class uz.oqkabutar.speech.tts.TtsNative { *; }
 
 # Public AIDL contract (docs/PROTOCOL.md): clients bind by interface; keep generated stubs/proxies and parcels intact.
 -keep class uz.oqkabutar.speech.ISpeechService { *; }

@@ -8,20 +8,22 @@ Stages (each ends with a review and a note in `DONE.md`):
 2. **Install-reminder support**: make it easy for a client to detect "not installed / too old" without errors
    (`apiVersion`, a public package/intent to open the install page), so the client shows a reminder and plain text input.
 3. **[DONE: Stage 4 commit, not yet run on real CI]** **Release CI**: signed release build from CI using secrets held by the maintainer, GitHub Release, download page.
-4. **Voice keyboard** (IME) on top of the same engine.
-5. **Piper TTS** (text-to-speech, Uzbek). Must be flag-off by default and never active for secret chats of the client.
+4. **[CODE DONE, phone test pending]** **Voice keyboard** (IME) on top of the same engine.
+5. **Piper TTS** (Uzbek), in-app screen: done, see `DONE.md`. Left:
+   - test on a real phone: first sound delay, speed, memory, sound quality, stop, incoming call, R8 release build;
+   - TTS for other apps (Kabutar) over AIDL is NOT started: a new method may only be added at the end of
+     `ISpeechService`, off by default, and never active for the client's secret chats.
 
-Verify on device: `stopStream`/`cancelStream` wake a blocked pipe read. `LiveStream.closeIfStuck` closes the
-`ParcelFileDescriptor` from another thread while `readLoop` may be blocked in `read()`; closing an fd does not
-reliably wake a blocked pipe read. If the client keeps its write end open the session may never end (and later
-`startStream` returns `busy`). Not changed yet; fix candidates: close the `AutoCloseInputStream` or poll the fd with a
-timeout.
+Verify on device: the live-stream watchdog (`StreamWatchdog`) ends a session whose blocked pipe read does not wake
+when another thread closes the `ParcelFileDescriptor`.
 
-**BLOCKER before any public APK distribution (GPLv3 section 6):** the repository is PRIVATE. It MUST be made public (or the
-Corresponding Source otherwise offered at an equally accessible place) first; releases ship a source bundle, but
-recipients cannot reach assets of a private repo. Owner setup still pending: Environment `release` (required reviewers,
-`v*` tags only) holding the four OVOZ_* secrets, and a `v*` tag ruleset (README, "Release").
+**Google Play (0.2.0):** everything the owner has to do is in `PLAY.md`: signing key decision before the first upload,
+privacy policy URL, graphics, phone test (Android 15/16 insets), closed test.
+The repository is public (checked 2026-12-23); keep it so while builds are distributed (GPLv3 section 6).
 
-**Needs release v0.1.2** (v0.1.1 refuses Play-installed Kabutar) (maintainer tags/publishes): the corrected trust list only takes effect in a new APK; builds with the guessed cert would reject Play-installed Kabutar.
+**Release hardening, not done:** build the native parts in a job without the `release` environment and hand them to `sign`
+as an artifact. Today `sign` compiles pinned third-party sources on the same runner that later receives the signing key
+(the key is visible only to the Gradle step, but earlier code on the runner could tamper with that step). The change also
+moves source packing and the clean-checkout checks, so it needs a real CI dry run and a test tag before it is trusted.
 
 Open items: model host redundancy, first real CI run of `release.yml` + on-device test of the R8-minified release APK (with the real engine), a second ABI (x86_64) for emulators.

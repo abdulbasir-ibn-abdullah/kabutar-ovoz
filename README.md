@@ -6,6 +6,10 @@ used once, to download language models.
 
 - **Live mode:** press "speak" and text is typed at the cursor in real time; the language (Uzbek / Russian /
   English) is re-detected at every pause; Uzbek can be written in Latin, the new Latin (2027) or Cyrillic.
+- **Voice keyboard:** speak into any app's text field; a "Keyboard" button brings your usual keyboard back (there is
+  no letter layout). Turn it on in Settings → Voice keyboard. Recording is off in password fields.
+- **Read text aloud (Uzbek):** a separate screen speaks typed or pasted text with a [Piper](https://github.com/OHF-Voice/piper1-gpl)
+  voice, on the device. Off until the user downloads the voice (58 MB).
 - **Service for other apps:** an AIDL service (`ISpeechService`) lets other apps send audio and receive text. The full
   contract is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Only trusted callers are served: a certificate allowlist
   ("Trust list v1") is checked on every call.
@@ -15,10 +19,11 @@ used once, to download language models.
 ## Build
 ```bash
 bash native/build_tinyasr.sh        # optional: the real engine (Rust + NDK); without it the app uses a STUB engine
+bash native/build_piper.sh          # optional: text-to-speech (NDK + a host C++ compiler); without it that screen is disabled
 ./gradlew assembleDebug             # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest         # JVM unit tests, no phone needed
 ```
-Needs JDK 17+, Android SDK (compileSdk 35); for the real engine also Rust >= 1.85 and the Android NDK with CMake 3.22.1.
+Needs JDK 17+, Android SDK (compileSdk 36); for the real engine also Rust >= 1.85 and the Android NDK with CMake 3.22.1.
 
 ## Signing
 Credentials come only from `./key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the
@@ -30,7 +35,8 @@ key is kept by the maintainer and is not in this repository.
 GPL-3.0-or-later; see `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`. The corresponding source of the bundled
 TinyASR engine is the upstream repository at the pinned commit
 [`27a9038`](https://github.com/dkaraush/tinyasr/tree/27a9038d667b49350b529dfcadb45c210f98be75); `native/build_tinyasr.sh`
-fetches exactly that commit. Models: TinyASR (GPL-3.0-or-later), Silero VAD (MIT).
+fetches exactly that commit. Models: TinyASR (GPL-3.0-or-later), Silero VAD (MIT). Text-to-speech: libpiper and
+espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT), pinned in `native/build_piper.sh`.
 
 ---
 
@@ -44,6 +50,8 @@ modelini bir marta yuklash uchun.
   ruscha gap kirillda yoziladi (rus paketi o'rnatilgan bo'lsa). Xatoni tizim klaviaturasi bilan tuzatish yoki kursorni
   o'sha joyga qo'yib (so'zni belgilab) qayta aytish mumkin. "Nusxalash", "Tozalash", "Sozlamalar" (til modellari,
   o'zbek yozuvi lotin/kirill/aralash, mikrofon manbai).
+- **Ovozli klaviatura:** istalgan ilovaning matn maydoniga gapirib yozish; harf terish uchun "Klaviatura" tugmasi
+  odatdagi klaviaturani qaytaradi. Yoqish: Sozlamalar → Ovozli klaviatura. Parol maydonida yozilmaydi.
 - **Boshqa ilovalar uchun servis:** `ISpeechService` (AIDL, `app/src/main/aidl/...`): audio `content://` URI kiradi, JSON
   matn chiqadi; jonli sessiya pipe orqali. To'liq shartnoma — `docs/PROTOCOL.md`. Har chaqiruv
   sertifikat ruxsat ro'yxati bo'yicha tekshiriladi (`docs/PROTOCOL.md`, "Trust list v1").
@@ -55,13 +63,15 @@ modelini bir marta yuklash uchun.
 
 ## Build
 
-Talablar: JDK 17+ (21 tavsiya), Android SDK (compileSdk 35), Haqiqiy dvigatel uchun yana: Rust (`rustup`, ≥ 1.85) va
+Talablar: JDK 17+ (21 tavsiya), Android SDK (compileSdk 36), Haqiqiy dvigatel uchun yana: Rust (`rustup`, ≥ 1.85) va
 Android NDK (Android Studio → SDK Manager → NDK + CMake 3.22.1).
 
 ```bash
 # 1) Haqiqiy dvigatel (ixtiyoriy; bo'lmasa stub). ~1 daqiqa, modellarsiz (~3 MB) klonlaydi.
 #    Jonli rejimdan keyin QAYTA ishga tushiring: endi tinylid.h ham prebuilt/include ga ko'chiriladi.
 bash native/build_tinyasr.sh
+# 1b) O'zbekcha ovozda o'qish (ixtiyoriy; bo'lmasa o'sha ekran o'chiq). Host C/C++ kompilyatori ham kerak.
+bash native/build_piper.sh
 # 2) APK:
 ./gradlew assembleDebug        # yoki assembleRelease
 # APK: app/build/outputs/apk/debug/app-debug.apk
@@ -83,10 +93,9 @@ Ishlab chiqarish kaliti ochiq repoda emas, uni muallif alohida saqlaydi. `key.pr
 
 Releases are built and signed by `.github/workflows/release.yml` (the signing key never leaves GitHub Secrets).
 
-> **GPL-3.0 WARNING: this repository is currently PRIVATE.** The APK statically links GPL-3.0 TinyASR. Before ANY
-> public distribution of an APK (website, GitHub Release made public, store) the repository MUST be made public, or the
-> Corresponding Source must be offered at an equally accessible place (GPLv3 section 6). Every release carries a source
-> bundle (see below), but a private repository's assets are not reachable by recipients, so do not publish while private.
+> **GPL-3.0:** the APK and the AAB statically link GPL-3.0 TinyASR. Keep this repository public (or offer the
+> Corresponding Source at an equally accessible place) for as long as any build is distributed (GPLv3 section 6).
+> Google Play submission: [`docs/PLAY.md`](docs/PLAY.md).
 
 **One-time owner setup (GitHub settings; not done by the workflow):**
 1. Create the GitHub **Environment** `release`: *Required reviewers* = the owner, *Deployment branches and tags* =
@@ -102,13 +111,14 @@ Releases are built and signed by `.github/workflows/release.yml` (the signing ke
 versionName = `0.2.0`, versionCode = `major*10000 + minor*100 + patch` (`200`; minor/patch <= 99, major <= 200). Flow:
 1. `verify` job (no secrets): version check, unit tests.
 2. `sign` job (environment `release`, waits for your approval): builds the real TinyASR engine from scratch (no cache;
-   `cargo build --locked`; pinned Rust 1.85.0), builds the R8-minified release APK (credentials exist only in that one
-   Gradle step), checks the signer certificate, checks that `libkabutar_speech.so` is in the APK and that Gradle did not
-   report the STUB engine, and packages: the APK, `.sha256`, `SHA256SUMS`, the R8 `mapping.txt`, `SOURCE-OFFER.txt`, the
+   `cargo build --locked`; pinned Rust 1.85.0), builds the R8-minified release APK and app bundle (AAB, for Google Play) (credentials exist only in that one
+   Gradle step), checks the signer certificate of both, checks that the native engines are in both (16 KB aligned) and that Gradle did not
+   report the STUB engine, and packages: the APK, the AAB, their `.sha256`, `SHA256SUMS`, the R8 `mapping.txt`, `SOURCE-OFFER.txt`, the
    GPL text (`LICENSE-GPL-3.0.txt`), `NOTICE.txt`, `THIRD_PARTY_NOTICES.md` and the **source bundle**
    (`...-source.tar.gz` = `git archive` of the tag incl. build script and `native/tinyasr.Cargo.lock`;
    `tinyasr-<commit>-source.tar.gz` = TinyASR at the pinned commit; TinyASR has no third-party crates, the job fails if
-   that changes).
+   that changes; `piper1-gpl-`, `espeak-ng-` and `onnxruntime-<commit>-source.tar.gz` from `tools/pack_tts_source.sh`).
+   The text-to-speech engine is built by `native/build_piper.sh` in the same job; a release without it is refused.
 3. `release` job: creates a **draft** GitHub Release (`--verify-tag`, target = the built commit). Releases are ALWAYS
    drafts: review it and publish it by hand. There is no publish switch. A manual run on a branch is a dry run:
    debug-signed, no secrets, no release.
@@ -165,9 +175,11 @@ adb logcat -s KabutarSpeech
 | `service/` | `SpeechService` (AIDL), `CallerCheck` (imzo) |
 | `live/` | `LiveRecognizer` (jonli sessiya, pauzada til aniqlash, qayta berish), `LiveTextInserter` (kursor joyiga yozish), `NativeLive`, `LiveEditText`, `AsrEvent` |
 | `engine/ModelHub.kt` | yuklangan native modellar (fayl tanish va jonli rejim uchun umumiy), bitta `speech-engine` oqimi |
+| `tts/` | matnni ovozda o'qish: `TtsActivity` (ekran), `TtsText`/`TtsNumbers` (matnni tayyorlash), `TtsSpeaker` (sintez + ijro), `TtsEngine`/`TtsNative` (libpiper) |
 | `audio/` | `MicStream` (16 kHz, 0.32 s bo'laklar), `AudioDecoder` (MediaCodec → 16 kHz mono float) |
 | `cpp/` | `tinyasr_jni.c`, `CMakeLists.txt` |
 | `native/build_tinyasr.sh` | TinyASR → `native/prebuilt/` |
+| `native/build_piper.sh`, `native/tts/` | Piper + espeak-ng + ONNX Runtime → `native/prebuilt-tts/`; `--host` + `tools/check_tts.sh` — telefonsiz talaffuz tekshiruvi |
 | `docs/` | PROTOCOL, MODELS, PLAN, DONE, RESEARCH |
 
 ## Litsenziya

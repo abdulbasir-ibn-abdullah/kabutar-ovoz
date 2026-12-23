@@ -13,7 +13,9 @@ import android.util.Log
 import org.json.JSONObject
 import uz.oqkabutar.speech.ISpeechService
 import uz.oqkabutar.speech.audio.AudioDecoder
+import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.engine.EngineProvider
+import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.model.ModelManager
 import java.util.concurrent.locks.ReentrantLock
 
@@ -38,6 +40,7 @@ class SpeechService : Service() {
     /** Faol jonli sessiya (bir vaqtda bitta). */
     private val streamLock = Any()
     private var stream: LiveStream? = null
+    private var streamLease: LeaseSlot.Lease? = null // dvigatel o'rni (ilova ekrani va klaviatura bilan umumiy)
 
     override fun onCreate() {
         super.onCreate()
@@ -53,7 +56,7 @@ class SpeechService : Service() {
     override fun onUnbind(intent: Intent?): Boolean {
         Log.i(TAG, "service_unbind")
         // Chaqiruvchi uzildi — jonli sessiya natijasiz to'xtaydi.
-        synchronized(streamLock) { stream }?.cancel()
+        synchronized(streamLock) { stream }?.let { cancelSession(it) }
         return false
     }
 
@@ -88,7 +91,7 @@ class SpeechService : Service() {
                 } catch (e: java.io.FileNotFoundException) {
                     return error("unreadable")
                 } catch (e: Exception) {
-                    Log.w(TAG, "decode_failed", e)
+                    Log.w(TAG, "decode_failed: ${e.javaClass.simpleName}")
                     return error("decode_failed")
                 }
                 val decodeMs = SystemClock.elapsedRealtime() - t0
@@ -99,7 +102,7 @@ class SpeechService : Service() {
                 val t = try {
                     engine.transcribe(samples, AudioDecoder.TARGET_RATE, lang)
                 } catch (e: Exception) {
-                    Log.w(TAG, "engine_failed", e)
+                    Log.w(TAG, "engine_failed: ${e.javaClass.simpleName}")
                     return error("engine_failed")
                 }
                 val totalMs = SystemClock.elapsedRealtime() - t0
@@ -138,7 +141,7 @@ class SpeechService : Service() {
         }
 
         override fun cancelStream(session: String?) {
-            current(CallerCheck.enforce(this@SpeechService), session)?.cancel()
+            current(CallerCheck.enforce(this@SpeechService), session)?.let { cancelSession(it) }
         }
 
         override fun setStreamOptions(session: String?, options: String?) {
@@ -163,9 +166,15 @@ class SpeechService : Service() {
             pcm.close()
             return streamError("no_model")
         }
+        var lease: LeaseSlot.Lease? = null
         val s = synchronized(streamLock) {
-            if (stream != null) null else LiveStream(this, pcm, callback, who.uid) { done -> synchronized(streamLock) { if (stream === done) stream = null } }
-                .also { stream = it }
+            if (stream == null) lease = EngineLease.tryAcquire()
+            val own = lease ?: return@synchronized null
+            streamLease = own
+            LiveStream(this, pcm, callback, who.uid, { stalled -> cancelSession(stalled) }) { done ->
+                EngineLease.release(own)
+                synchronized(streamLock) { if (stream === done) stream = null }
+            }.also { stream = it }
         }
         if (s == null) {
             pcm.close()
@@ -182,11 +191,18 @@ class SpeechService : Service() {
         val err = s.start(lang, script, autoDetect)
         if (err != null) {
             synchronized(streamLock) { if (stream === s) stream = null }
+            EngineLease.release(lease)
             runCatching { pcm.close() }
             return streamError(err)
         }
         Log.i(TAG, "service_stream_start caller=${who.packages.joinToString(",")} session=${s.id}")
         return JSONObject().put("ok", true).put("session", s.id).put("lang", s.lang).put("auto", s.auto).toString()
+    }
+
+    /** Bekor qilingan sessiya endi tanimaydi — pipe yopilishini kutmasdan dvigatel o'rni bo'shatiladi. */
+    private fun cancelSession(s: LiveStream) {
+        s.cancel()
+        EngineLease.release(synchronized(streamLock) { streamLease.takeIf { stream === s } })
     }
 
     /** Sessiya faqat uni boshlagan uid tomonidan boshqariladi; boshqa uid — SecurityException. */

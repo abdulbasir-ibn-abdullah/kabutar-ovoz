@@ -31,6 +31,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".tts.TtsActivity"
+            android:exported="false"
+            android:label="@string/tts_title"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.LicencesActivity"
+            android:exported="false"
+            android:label="@string/licences_title" />
+
         <!-- Kabutar uchun ovoz -> matn (AIDL ISpeechService). Himoya: har tranzaksiyada kodda sertifikat ruxsat ro'yxati (CallerCheck). -->
         <service
             android:name=".service.SpeechService"
@@ -39,5 +51,26 @@
                 <action android:name="uz.oqkabutar.speech.action.TRANSCRIBE" />
             </intent-filter>
         </service>
+
+        <!-- Ovozli klaviatura (IME): tizimdan boshqa hech kim bog'lana olmaydi. -->
+        <service
+            android:name=".ime.VoiceIme"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+        <!-- Klaviaturani yoqish yo'riqnomasi. Exported emas: tizim sozlamalari (system uid) baribir ocha oladi. -->
+        <activity
+            android:name=".ime.VoiceSetupActivity"
+            android:exported="false"
+            android:label="@string/ime_setup_title"
+            android:launchMode="singleTop" />
     </application>
 </manifest>

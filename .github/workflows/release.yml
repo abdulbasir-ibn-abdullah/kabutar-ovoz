@@ -76,15 +76,30 @@ jobs:
       - name: Build TinyASR (dry run)
         if: steps.ver.outputs.release != 'true'
         run: bash native/build_tinyasr.sh
-      - name: Assemble debug-signed APK (dry run)
+      - name: Build Piper TTS (dry run)
         if: steps.ver.outputs.release != 'true'
-        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease -PallowDebugSigning
+        run: bash native/build_piper.sh
+      - name: Assemble debug-signed APK and AAB (dry run)
+        if: steps.ver.outputs.release != 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:bundleRelease -PallowDebugSigning
+          apk=app/build/outputs/apk/release/app-release.apk
+          aab=app/build/outputs/bundle/release/app-release.aab
+          bash tools/check_contents.sh "$apk"
+          bash tools/check_contents.sh "$aab" base/
+          zipalign="$(ls -d "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
+          "$zipalign" -c -P 16 4 "$apk"
+      - name: Pack the text-to-speech source (dry run)
+        if: steps.ver.outputs.release != 'true'
+        run: bash tools/pack_tts_source.sh "$RUNNER_TEMP/tts-source"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.ver.outputs.release != 'true'
         with:
           name: dryrun-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 7
 
   # ---------------------------------------------------------------------------------------------------------------
   # 2. Signed build. Tag runs only. `environment: release` = owner approval + the only place the secrets exist.
@@ -121,7 +136,7 @@ jobs:
       - name: Build TinyASR (real engine)
         run: |
           set -euo pipefail
-          for d in native/third_party native/target native/prebuilt; do
+          for d in native/third_party native/target native/prebuilt native/target-tts native/prebuilt-tts; do
             if [ -e "$d" ]; then echo "$d exists before the build: release builds start from a clean checkout" >&2; exit 1; fi
           done
           bash native/build_tinyasr.sh
@@ -136,7 +151,16 @@ jobs:
             exit 1
           fi
 
-      - name: Build signed release APK
+      # Pinned commits/sha256 inside the script; it refuses to finish if Uzbek "ch" is not pronounced as tʃ.
+      - name: Build Piper TTS (real engine)
+        run: |
+          set -euo pipefail
+          bash native/build_piper.sh
+          for f in jniLibs/arm64-v8a/libkabutar_tts.so jniLibs/arm64-v8a/libonnxruntime.so assets/tts/espeak-ng-data/uz_dict; do
+            if [ ! -s "native/prebuilt-tts/$f" ]; then echo "Missing $f: refusing to release without text-to-speech" >&2; exit 1; fi
+          done
+
+      - name: Build signed release APK and AAB
         env:
           KS_B64: ${{ secrets.OVOZ_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.OVOZ_KEYSTORE_PASSWORD }}
@@ -158,7 +182,7 @@ jobs:
           export KEYSTORE_FILE="$ks"
           unset KS_B64
           ./gradlew --no-daemon --stacktrace "-PspeechNdkVersion=$NDK_VERSION" \
-            :app:assembleRelease "-PverName=$VER_NAME" "-PverCode=$VER_CODE" 2>&1 | tee "$RUNNER_TEMP/gradle-release.log"
+            :app:assembleRelease :app:bundleRelease "-PverName=$VER_NAME" "-PverCode=$VER_CODE" 2>&1 | tee "$RUNNER_TEMP/gradle-release.log"
 
       - name: Remove keystore (safety net)
         if: always()
@@ -177,25 +201,24 @@ jobs:
             echo "Certificate does not match the expected release certificate" >&2
             exit 1
           fi
+          # The Play upload (AAB) must be signed by the same certificate (apksigner cannot verify bundles).
+          bash tools/verify_aab.sh app/build/outputs/bundle/release/app-release.aab "$EXPECTED_CERT_SHA256"
 
-      - name: Verify the APK contains the real engine
+      - name: Verify the APK and AAB contain the real engine
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
+          aab=app/build/outputs/bundle/release/app-release.aab
           if grep -q 'engine: STUB' "$RUNNER_TEMP/gradle-release.log"; then
             echo "Gradle reported the STUB engine: refusing to release" >&2
             exit 1
           fi
-          listing="$(unzip -l "$apk")"
-          if ! grep -q 'lib/arm64-v8a/libkabutar_speech.so' <<<"$listing"; then
-            echo "libkabutar_speech.so is missing from the APK: refusing to release a STUB-engine build" >&2
-            exit 1
-          fi
-          unzip -p "$apk" lib/arm64-v8a/libkabutar_speech.so > "$RUNNER_TEMP/libkabutar_speech.so"
-          if ! grep -aq 'Java_uz_oqkabutar_speech_engine_TinyAsrNative_load' "$RUNNER_TEMP/libkabutar_speech.so"; then
-            echo "libkabutar_speech.so does not export the TinyAsrNative JNI symbols" >&2
-            exit 1
-          fi
+          # Engine and TTS libraries, pronunciation data, license texts, 16 KB page alignment.
+          bash tools/check_contents.sh "$apk"
+          bash tools/check_contents.sh "$aab" base/
+          # 16 KB alignment of the uncompressed libraries inside the APK zip (Play builds its own APKs from the AAB).
+          zipalign="$(ls -d "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
+          "$zipalign" -c -P 16 4 "$apk"
 
       - name: Package release files and source bundle
         run: |
@@ -203,6 +226,9 @@ jobs:
           mkdir -p dist
           name="kabutar-ovoz-${VER_NAME}.apk"
           cp app/build/outputs/apk/release/app-release.apk "dist/$name"
+          # The same build as an app bundle, for Google Play only (not installable by hand).
+          bundle="kabutar-ovoz-${VER_NAME}.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/$bundle"
           # R8 mapping: needed to de-obfuscate crash reports of this exact build.
           cp app/build/outputs/mapping/release/mapping.txt "dist/kabutar-ovoz-${VER_NAME}-mapping.txt"
 
@@ -216,7 +242,9 @@ jobs:
           [ "$(git -C native/third_party/tinyasr rev-parse HEAD)" = "$pin" ]
           tar --exclude=.git --sort=name --owner=0 --group=0 --numeric-owner \
             -czf "dist/tinyasr-${pin:0:7}-source.tar.gz" -C native/third_party tinyasr
-          # 3) the license text and notices, as separate release assets
+          # 3) the text-to-speech engine: piper1-gpl, espeak-ng (as patched and built) and ONNX Runtime, pinned commits
+          bash tools/pack_tts_source.sh dist
+          # 4) the license text and notices, as separate release assets
           cp LICENSE "dist/LICENSE-GPL-3.0.txt"
           cp NOTICE dist/NOTICE.txt
           cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
@@ -224,13 +252,19 @@ jobs:
           cat > dist/SOURCE-OFFER.txt <<EOF
           Kabutar Ovoz ${VER_NAME} is free software licensed under GPL-3.0-or-later (see LICENSE-GPL-3.0.txt).
 
-          Corresponding Source for this exact APK is attached to THIS release (GPL-3.0 section 6(d)):
+          Corresponding Source for this exact APK and AAB (same build) is attached to THIS release (GPL-3.0 section 6(d)):
             kabutar-ovoz-${VER_NAME}-source.tar.gz   the app source at tag v${VER_NAME} (also: https://github.com/${GITHUB_REPOSITORY}/tree/v${VER_NAME}),
                                                      including native/build_tinyasr.sh and native/tinyasr.Cargo.lock
             tinyasr-${pin:0:7}-source.tar.gz         the TinyASR engine (GPL-3.0-or-later) at commit ${pin}
                                                      (upstream: https://github.com/dkaraush/tinyasr); it has no third-party crates
+            piper1-gpl-*-source.tar.gz               libpiper, the text-to-speech library (GPL-3.0-or-later)
+            espeak-ng-*-source.tar.gz                espeak-ng with our pronunciation fix applied (GPL-3.0-or-later)
+            onnxruntime-*-source.tar.gz              ONNX Runtime 1.22.0 (MIT); the APK contains Microsoft's unmodified
+                                                     Android build of it from Maven Central. The exact sources of its own
+                                                     dependencies are listed, with download addresses, in cmake/deps.txt
+                                                     inside that archive.
             LICENSE-GPL-3.0.txt, NOTICE.txt, THIRD_PARTY_NOTICES.md
-          Build: run native/build_tinyasr.sh, then ./gradlew :app:assembleRelease (README, "Build").
+          Build: run native/build_tinyasr.sh and native/build_piper.sh, then ./gradlew :app:assembleRelease :app:bundleRelease (README, "Build").
 
           The same source is offered for at least three years from the date of this release for as long as this
           release is distributed, on request through the Issues page of https://github.com/${GITHUB_REPOSITORY},
@@ -240,13 +274,14 @@ jobs:
           builds signed with the certificate listed in the README.
           EOF
 
-          (cd dist && sha256sum "$name" > "$name.sha256" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          (cd dist && sha256sum "$name" > "$name.sha256" && sha256sum "$bundle" > "$bundle.sha256" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-files
           path: dist/
           if-no-files-found: error
+          retention-days: 7 # only a hand-over to the next job; the files live on in the GitHub Release
 
   # ---------------------------------------------------------------------------------------------------------------
   # 3. Draft release. No secrets here; always a draft (the owner publishes by hand).

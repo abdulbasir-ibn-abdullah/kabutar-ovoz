@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tts_open">🔊 Прочитать текст вслух</string>
+    <string name="tts_title">Чтение текста вслух (узбекский)</string>
+    <string name="tts_hint">Введите или вставьте узбекский текст (латиница или кириллица)</string>
+    <string name="tts_play">▶ Слушать</string>
+    <string name="tts_stop">⏹ Стоп</string>
+    <string name="tts_paste">Вставить</string>
+    <string name="tts_clear">Очистить</string>
+    <string name="tts_voice">Голос</string>
+    <string name="tts_ready">Готово. Текст не покидает телефон.</string>
+    <string name="tts_preparing">Голос загружается…</string>
+    <string name="tts_speaking">Чтение…</string>
+    <string name="tts_no_voice">Сначала скачайте узбекский голос (один раз, %1$d МБ). Дальше чтение работает без интернета.</string>
+    <string name="tts_unavailable">В этой сборке приложения нет речевого движка.</string>
+    <string name="tts_nothing">Нет текста для чтения</string>
+    <string name="tts_too_long">Сохранены только первые %1$d символов</string>
+    <string name="tts_failed">Не удалось прочитать текст: %1$s</string>
+    <string name="tts_voice_title">Узбекский голос</string>
+    <string name="tts_download">Скачать (%1$d МБ)</string>
+    <string name="tts_from_file">Установить из файла</string>
+    <string name="tts_delete">Удалить голос</string>
+    <string name="tts_downloading">Скачивание голоса… %1$d%%</string>
+    <string name="tts_importing">Проверка файла…</string>
+    <string name="tts_install_failed">Голос не установлен: %1$s</string>
+    <string name="tts_no_space">недостаточно свободного места на телефоне</string>
+    <string name="tts_no_network">нет подключения к интернету</string>
+    <string name="tts_unknown_file">это не файл голоса для этой версии приложения</string>
+    <string name="licences_title">Лицензии</string>
+    <string name="tts_credit">Голос: Piper uz_UZ-cv30fd02-medium. Записи: Mozilla Common Voice 27.0, узбекский (CC0): https://commonvoice.mozilla.org\n\nДообучен на основе голоса из набора данных Hi-Fi TTS. Авторы: E. Bakhturina, V. Lavrukhin, B. Ginsburg, Y. Zhang (CC BY 4.0, изменено): https://www.openslr.org/109/ , https://creativecommons.org/licenses/by/4.0/</string>
+    <string name="tts_audio_busy">Звук сейчас занят другим приложением (например, звонком). Попробуйте позже.</string>
+    <string name="tts_voice_damaged">Файл голоса был повреждён и удалён. Установите голос заново.</string>
+    <string name="tts_voice_not_loaded">Файл голоса цел, но загрузить голос не удалось. Закройте другие приложения и попробуйте снова.</string>
+</resources>

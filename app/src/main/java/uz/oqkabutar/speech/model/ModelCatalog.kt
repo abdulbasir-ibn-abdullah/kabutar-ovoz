@@ -58,13 +58,27 @@ object ModelCatalog {
 
     val PACKS = listOf(UZ, EN_RU)
 
+    /** Host directory of the text-to-speech voice (docs/MODELS.md). */
+    const val VOICE_BASE_URL = "https://oq-kabutar.uz/speech-models/piper-uz-cv30fd02/"
+
+    /** Uzbek voice (Piper VITS, 22 050 Hz). Needs the espeak-ng data built by native/build_piper.sh. */
+    val VOICE_UZ = ModelFile(
+        name = "uz_UZ-cv30fd02-medium.onnx",
+        remote = "uz_UZ-cv30fd02-medium.onnx.gz",
+        sha256 = "17f58be9ccfdb33330a7cee6ebb4729458779f62fe030f8d1147f6135ba65e27",
+        size = 63_221_984,
+        baseUrl = VOICE_BASE_URL,
+    )
+
     fun pack(id: String?): ModelPack? = PACKS.firstOrNull { it.id == id }
 
     /** Telefon tiliga qarab birinchi ishga tushishda taklif qilinadigan model. */
     fun suggestFor(locale: String): ModelPack = if (locale in setOf("ru", "en", "uk", "be", "kk")) EN_RU else UZ
 
-    /** Barcha ma'lum fayllar (fayldan o'rnatishda sha256 bo'yicha taniladi). */
-    val ALL_FILES: List<ModelFile> get() = PACKS.map { it.asr } + VAD + LID
+    /** Nutqni aniqlash fayllari: asosiy ekrandagi "Fayldan o'rnatish" shularni sha256 bo'yicha taniydi. */
+    val SPEECH_FILES: List<ModelFile> get() = PACKS.map { it.asr } + VAD + LID
+
+    val ALL_FILES: List<ModelFile> get() = SPEECH_FILES + VOICE_UZ
 
     /** O'zbek yozuvi sozlamasi -> `uz.tzf` ichidagi til kodi. */
     fun uzModelLang(script: String): String = when (script) {
@@ -74,7 +88,13 @@ object ModelCatalog {
     }
 }
 
-data class ModelFile(val name: String, val remote: String, val sha256: String, val size: Long)
+data class ModelFile(
+    val name: String,
+    val remote: String,
+    val sha256: String,
+    val size: Long,
+    val baseUrl: String = ModelCatalog.MODEL_BASE_URL,
+)
 
 data class ModelPack(
     val id: String,

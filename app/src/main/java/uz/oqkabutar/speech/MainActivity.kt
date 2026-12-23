@@ -20,10 +20,14 @@ import android.util.Log
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.concurrent.thread
 import uz.oqkabutar.speech.audio.MicStream
+import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.engine.EngineProvider
+import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.engine.ModelHub
 import uz.oqkabutar.speech.engine.TinyAsrNative
+import uz.oqkabutar.speech.ime.VoiceSetupActivity
 import uz.oqkabutar.speech.live.LiveEditText
 import uz.oqkabutar.speech.live.LiveEvent
 import uz.oqkabutar.speech.live.LiveRecognizer
@@ -33,7 +37,9 @@ import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.ModelPack
 import uz.oqkabutar.speech.model.SpeechPrefs
-import kotlin.concurrent.thread
+import uz.oqkabutar.speech.tts.TtsActivity
+import uz.oqkabutar.speech.ui.LicencesActivity
+import uz.oqkabutar.speech.ui.SystemInsets
 
 /**
  * Yagona ekran: tahrirlanadigan matn maydoni + mikrofon. Mikrofon bosilganda matn JONLI ravishda kursor joyiga
@@ -48,6 +54,9 @@ class MainActivity : Activity() {
 
     companion object {
         const val TAG = "KabutarSpeech"
+
+        /** Ovozli klaviaturadan: ochilganda model oynasi ko'rsatilsin. */
+        const val EXTRA_OPEN_MODELS = "open_models"
         private const val REQ_MIC = 1
         private const val REQ_IMPORT = 2
     }
@@ -56,6 +65,7 @@ class MainActivity : Activity() {
     private class LiveRun {
         var rec: LiveRecognizer? = null
         var auto = false
+        var lease: LeaseSlot.Lease? = null
         var endNote = 0 // to'xtagandan keyin holat qatorida ko'rsatiladigan xabar (0 — yo'q)
     }
 
@@ -78,6 +88,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        SystemInsets.apply(findViewById(R.id.main_root), includeIme = true)
         micButton = findViewById(R.id.mic_button)
         copyButton = findViewById(R.id.copy_button)
         clearButton = findViewById(R.id.clear_button)
@@ -97,6 +108,7 @@ class MainActivity : Activity() {
         micButton.setOnClickListener { onMicPressed() }
         settingsButton.setOnClickListener { showSettings() }
         copyButton.setOnClickListener { copyText() }
+        findViewById<Button>(R.id.tts_button).setOnClickListener { startActivity(Intent(this, TtsActivity::class.java)) }
         clearButton.setOnClickListener {
             inserter.end()
             editor.setText("")
@@ -109,7 +121,17 @@ class MainActivity : Activity() {
             showModelDialog()
         } else {
             preload()
+            if (savedInstanceState == null) openModelsIfAsked(intent)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openModelsIfAsked(intent)
+    }
+
+    private fun openModelsIfAsked(intent: Intent) {
+        if (runCatching { intent.getBooleanExtra(EXTRA_OPEN_MODELS, false) }.getOrDefault(false)) showModelDialog()
     }
 
     /** Modellarni fonda oldindan yuklaydi — birinchi "Gapirish" kutib qolmasin. */
@@ -151,7 +173,13 @@ class MainActivity : Activity() {
 
     private fun startLive() {
         val app = applicationContext
+        val lease = EngineLease.tryAcquire()
+        if (lease == null) {
+            statusView.setText(R.string.ime_busy_app)
+            return
+        }
         val r = LiveRun()
+        r.lease = lease
         run = r
         val startLang = SpeechPrefs.lastLang(app) ?: currentLanguage()
         // 1) Recognizer worker oqimida yaratiladi (model kerak bo'lsa yuklanadi). Executor ketma-ket — mikrofon
@@ -166,11 +194,11 @@ class MainActivity : Activity() {
                 r.rec = LiveRecognizer(native.factory, native.resolver, native.detector, lang, emit = native.wrap { e -> onLiveEvent(r, e) })
                 main.post { if (run === r) showListening(lang, r.auto) }
             } catch (e: Exception) {
-                Log.w(TAG, "live_start failed", e)
+                Log.w(TAG, "live_start failed: ${e.javaClass.simpleName}")
                 main.post {
                     if (run === r) {
                         abortLive()
-                        statusView.text = getString(R.string.status_engine_failed, e.message ?: "error")
+                        statusView.text = getString(R.string.status_engine_failed, e.javaClass.simpleName)
                     }
                 }
             }
@@ -207,13 +235,13 @@ class MainActivity : Activity() {
         try {
             rec.push(chunk)
         } catch (e: Exception) {
-            Log.w(TAG, "live_push failed", e)
+            Log.w(TAG, "live_push failed: ${e.javaClass.simpleName}")
             rec.cancel()
             r.rec = null
             main.post {
                 if (run === r) {
                     abortLive()
-                    statusView.text = getString(R.string.status_engine_failed, e.message ?: "error")
+                    statusView.text = getString(R.string.status_engine_failed, e.javaClass.simpleName)
                 }
             }
         }
@@ -234,7 +262,7 @@ class MainActivity : Activity() {
                     rec?.finish()
                     rec?.language?.let { SpeechPrefs.setLastLang(applicationContext, it) }
                 } catch (e: Exception) {
-                    Log.w(TAG, "live_finish failed", e)
+                    Log.w(TAG, "live_finish failed: ${e.javaClass.simpleName}")
                     rec?.cancel()
                 }
                 main.post { finishUi(r) }
@@ -259,6 +287,7 @@ class MainActivity : Activity() {
 
     private fun finishUi(r: LiveRun) {
         if (run !== r) return
+        EngineLease.release(r.lease)
         run = null
         mic = null
         stopping = false
@@ -304,6 +333,8 @@ class MainActivity : Activity() {
             getString(R.string.settings_script, scriptLabel(script)),
             getString(R.string.settings_mic, micLabel(SpeechPrefs.micSource(this))),
             getString(R.string.settings_ui_lang, uiLangLabel(SpeechPrefs.uiLang(this))),
+            getString(R.string.ime_settings_item),
+            getString(R.string.licences_title),
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.settings)
@@ -313,6 +344,8 @@ class MainActivity : Activity() {
                     1 -> chooseScript()
                     2 -> chooseMic()
                     3 -> chooseUiLang()
+                    4 -> startActivity(Intent(this, VoiceSetupActivity::class.java))
+                    5 -> startActivity(Intent(this, LicencesActivity::class.java))
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -432,7 +465,7 @@ class MainActivity : Activity() {
         setButtons(false)
         statusView.setText(R.string.model_importing)
         thread(name = "speech-import") {
-            val r = runCatching { ModelManager.importFrom(applicationContext, uri) }
+            val r = runCatching { ModelManager.importFrom(applicationContext, uri, ModelCatalog.SPEECH_FILES) }
             onModelChanged(r.exceptionOrNull())
         }
     }
