@@ -62,4 +62,14 @@ class TtsPackagingTest {
         assertEquals(keys("values"), keys("values-uz"))
         assertEquals(keys("values"), keys("values-ru"))
     }
+
+    @Test fun `native code refuses empty files`() {
+        val jni = read("native/tts/tts_jni.cpp")
+        assertTrue(jni.contains("st_size > 0"))
+        assertFalse("access() accepts empty files", jni.contains("access("))
+    }
+
+    @Test fun `reading stops when the headphones are pulled out`() {
+        assertTrue(read("app/src/main/java/uz/oqkabutar/speech/tts/TtsActivity.kt").contains("ACTION_AUDIO_BECOMING_NOISY"))
+    }
 }

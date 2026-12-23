@@ -17,6 +17,7 @@ import kotlin.concurrent.thread
  */
 object TtsSession {
     private const val TAG = "KabutarSpeech"
+    private const val RELEASE_DELAY_MS = 60_000L
 
     sealed interface State {
         data object Idle : State
@@ -63,7 +64,7 @@ object TtsSession {
     fun importFrom(ctx: Context, uri: Uri) {
         val app = ctx.applicationContext
         install(State.Importing) {
-            if (ModelManager.importFrom(app, uri) != ModelCatalog.VOICE_UZ) throw ModelManager.ModelException("unknown_file")
+            ModelManager.importFrom(app, uri, listOf(ModelCatalog.VOICE_UZ))
         }
     }
 
@@ -89,7 +90,9 @@ object TtsSession {
 
     fun speak(ctx: Context, sentences: List<String>) {
         if (state != State.Idle) return
-        val run = TtsSpeaker(TtsEngine(ctx.applicationContext), ::AudioTrackSink)
+        keepEngine()
+        val app = ctx.applicationContext
+        val run = TtsSpeaker(TtsEngine(app), ::AudioTrackSink)
         speaker = run
         set(State.Preparing)
         TtsEngine.worker.execute {
@@ -98,13 +101,21 @@ object TtsSession {
             }.exceptionOrNull()
             // Only the class: a message could, in theory, quote the text.
             if (error != null) Log.w(TAG, "tts_failed ${error.javaClass.simpleName}")
+            val code = error?.let { speechCode(app, it) }
             main.post {
                 if (speaker === run) {
                     speaker = null
-                    set(State.Idle, error?.let { Problem.Speech(if (it is IllegalStateException) it.message ?: "error" else "error") })
+                    set(State.Idle, code?.let { Problem.Speech(it) })
                 }
             }
         }
+    }
+
+    /** Engine thread. A voice that does not load may be a damaged file: then it is deleted, so it can be reinstalled. */
+    private fun speechCode(app: Context, error: Throwable): String {
+        val code = (error as? IllegalStateException)?.message ?: return "error"
+        val damaged = code == "voice_not_loaded" && runCatching { ModelManager.deleteVoiceIfDamaged(app) }.getOrDefault(false)
+        return if (damaged) "voice_damaged" else code
     }
 
     /** Silence at once; the engine thread finishes its current sentence in the background. */
@@ -116,5 +127,23 @@ object TtsSession {
     }
 
     /** Gives the voice's memory back once the engine is no longer in use. */
-    fun releaseEngine() = TtsEngine.worker.execute { TtsEngine.release() }
+    fun releaseEngine() {
+        keepEngine()
+        TtsEngine.worker.execute { TtsEngine.release() }
+    }
+
+    private val release = Runnable { releaseEngine() }
+
+    /** The screen was left: keep the voice loaded for a minute, in case the user comes right back. */
+    fun releaseEngineLater() {
+        keepEngine()
+        main.postDelayed(release, RELEASE_DELAY_MS)
+    }
+
+    /** Cancels [releaseEngineLater]. */
+    fun keepEngine() = main.removeCallbacks(release)
+
+    fun onTrimMemory(level: Int) {
+        if (speaker == null && TtsRules.releasesOnTrim(level)) releaseEngine()
+    }
 }

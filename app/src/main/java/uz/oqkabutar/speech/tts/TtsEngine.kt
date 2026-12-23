@@ -3,13 +3,13 @@
 package uz.oqkabutar.speech.tts
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.os.SystemClock
 import android.util.Log
 import uz.oqkabutar.speech.BuildConfig
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -33,6 +33,7 @@ class TtsEngine(private val ctx: Context) : TtsSynth {
         val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, THREAD) }
 
         private var handle = 0L // worker thread only
+        private var dataDir: File? = null // checked once per process; worker thread only
 
         /** Frees the voice (about 100 MB of RAM); the next [synthesize] loads it again. Worker thread only. */
         fun release() {
@@ -55,36 +56,28 @@ class TtsEngine(private val ctx: Context) : TtsSynth {
         check(Thread.currentThread().name == THREAD)
         if (handle != 0L) return handle
         val t0 = SystemClock.elapsedRealtime()
-        val dir = unpackData()
+        val dir = dataDir ?: unpackData()
         val model = ModelManager.file(ctx, ModelCatalog.VOICE_UZ)
+        dataDir = null // a failed load checks the files again next time
         handle = TtsNative.load(model.absolutePath, File(dir, "voice.json").absolutePath, File(dir, "espeak-ng-data").absolutePath)
+        dataDir = dir
         Log.i(TAG, "tts_load load_ms=${SystemClock.elapsedRealtime() - t0}")
         return handle
     }
 
-    /** libpiper needs real files: copies the bundled pronunciation data out of the APK once per installed build. */
+    /** libpiper needs real files: copies the bundled pronunciation data out of the APK, or checks the earlier copy. */
     private fun unpackData(): File {
-        val root = File(ctx.noBackupFilesDir, "tts")
         // lastUpdateTime changes with every install, so an app update always brings its own matching data.
         val installed = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
-        val dir = File(root, "data-${BuildConfig.VERSION_CODE}-$installed")
-        if (dir.isDirectory) return dir
-        root.deleteRecursively()
-        val tmp = File(root, "tmp")
-        copyAssets(ctx.assets, ASSET_ROOT, File(tmp, "espeak-ng-data"))
-        copyAssets(ctx.assets, VOICE_CONFIG, File(tmp, "voice.json"))
-        // Renamed only when complete: an interrupted copy is never mistaken for a good one.
-        check(tmp.renameTo(dir)) { "espeak_data_missing" }
-        return dir
-    }
-
-    private fun copyAssets(assets: AssetManager, path: String, target: File) {
-        val children = assets.list(path).orEmpty()
-        if (children.isNotEmpty()) {
-            for (name in children) copyAssets(assets, "$path/$name", File(target, name))
-            return
+        val assets = ctx.assets
+        val files = LinkedHashMap<String, () -> InputStream>()
+        files["voice.json"] = { assets.open(VOICE_CONFIG) }
+        fun add(path: String) {
+            val children = assets.list("$ASSET_ROOT$path").orEmpty()
+            if (children.isEmpty()) files["espeak-ng-data$path"] = { assets.open("$ASSET_ROOT$path") }
+            for (name in children) add("$path/$name")
         }
-        target.parentFile?.mkdirs()
-        assets.open(path).use { input -> target.outputStream().use { input.copyTo(it) } }
+        add("")
+        return BundledData(File(ctx.noBackupFilesDir, "tts"), files).ensure("data-${BuildConfig.VERSION_CODE}-$installed")
     }
 }

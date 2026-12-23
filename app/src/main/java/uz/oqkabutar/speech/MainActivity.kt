@@ -465,7 +465,7 @@ class MainActivity : Activity() {
         setButtons(false)
         statusView.setText(R.string.model_importing)
         thread(name = "speech-import") {
-            val r = runCatching { ModelManager.importFrom(applicationContext, uri) }
+            val r = runCatching { ModelManager.importFrom(applicationContext, uri, ModelCatalog.SPEECH_FILES) }
             onModelChanged(r.exceptionOrNull())
         }
     }
