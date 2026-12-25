@@ -15,6 +15,7 @@ import uz.oqkabutar.speech.engine.ModelHub
 import uz.oqkabutar.speech.live.LiveEvent
 import uz.oqkabutar.speech.live.LiveRecognizer
 import uz.oqkabutar.speech.live.NativeLive
+import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
 import kotlin.concurrent.thread
 
@@ -51,13 +52,18 @@ class VoiceSession(
 
     /** [lang] — [VoiceChoices.LANGS] dan. false — mikrofon ochilmadi. */
     fun start(lang: String): Boolean {
-        val auto = lang == VoiceChoices.AUTO
+        val fixed = ModelManager.choice(app) // chosen in the language window: overrides the keyboard's language button
+        val auto = fixed == null && lang == VoiceChoices.AUTO
         val preferred = if (auto) SpeechPrefs.lastLang(app) else lang
         ModelHub.worker.execute {
             try {
-                val n = NativeLive(app)
+                val n = NativeLive(app, fixed = fixed)
                 native = n
-                val candidates = if (auto) listOfNotNull(preferred) + NativeLive.LIVE_LANGS else listOf(lang)
+                val candidates = when {
+                    fixed != null -> listOf(fixed.code)
+                    auto -> listOfNotNull(preferred) + NativeLive.LIVE_LANGS
+                    else -> listOf(lang)
+                }
                 val first = candidates.firstOrNull { n.resolver.resolve(it) != null }
                 if (first == null) {
                     fail(R.string.ime_status_lang_missing)
@@ -106,7 +112,7 @@ class VoiceSession(
                 rec = null
                 try {
                     r?.finish()
-                    r?.language?.let { SpeechPrefs.setLastLang(app, it) }
+                    r?.language?.takeIf { it in NativeLive.LIVE_LANGS }?.let { SpeechPrefs.setLastLang(app, it) }
                 } catch (e: Exception) {
                     Log.w(TAG, "ime_finish failed: ${e.javaClass.simpleName}")
                     r?.cancel()
@@ -143,6 +149,7 @@ class VoiceSession(
     fun reconfigure(lang: String, script: String) {
         ModelHub.worker.execute {
             native?.uzScript = script
+            if (ModelManager.choice(app) != null) return@execute // a fixed language cannot be switched here
             try {
                 rec?.reconfigure(lang.takeIf { it != VoiceChoices.AUTO })
             } catch (e: Exception) {

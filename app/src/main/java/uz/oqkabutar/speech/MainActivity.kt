@@ -36,11 +36,14 @@ import uz.oqkabutar.speech.live.LiveRecognizer
 import uz.oqkabutar.speech.live.LiveTextInserter
 import uz.oqkabutar.speech.live.NativeLive
 import uz.oqkabutar.speech.model.AutoInstaller
+import uz.oqkabutar.speech.model.LanguageDownloader
+import uz.oqkabutar.speech.model.LanguageNames
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.ModelPack
 import uz.oqkabutar.speech.model.SpeechPrefs
 import uz.oqkabutar.speech.tts.TtsActivity
+import uz.oqkabutar.speech.ui.LanguagesActivity
 import uz.oqkabutar.speech.ui.LicencesActivity
 import uz.oqkabutar.speech.ui.SystemInsets
 
@@ -61,7 +64,6 @@ class MainActivity : Activity() {
         /** Ovozli klaviaturadan: ochilganda model oynasi ko'rsatilsin. */
         const val EXTRA_OPEN_MODELS = "open_models"
         private const val REQ_MIC = 1
-        private const val REQ_IMPORT = 2
     }
 
     /** Bitta jonli yozish. [rec] faqat ModelHub.worker oqimida o'qiladi/yoziladi. */
@@ -88,7 +90,6 @@ class MainActivity : Activity() {
     private var installing = false // avtomatik yuklash ekranda ko'rsatilyapti
     private val onInstallChange: () -> Unit = { renderInstall() }
 
-    private var busy = false // model yuklanmoqda/o'rnatilmoqda
     private var mic: MicStream? = null
     private var run: LiveRun? = null
     private var stopping = false
@@ -118,6 +119,7 @@ class MainActivity : Activity() {
         micButton.setOnClickListener { onMicPressed() }
         settingsButton.setOnClickListener { showSettings() }
         copyButton.setOnClickListener { copyText() }
+        findViewById<Button>(R.id.languages_button).setOnClickListener { showModelDialog() }
         findViewById<Button>(R.id.tts_button).setOnClickListener { startActivity(Intent(this, TtsActivity::class.java)) }
         clearButton.setOnClickListener {
             inserter.end()
@@ -137,7 +139,7 @@ class MainActivity : Activity() {
         AutoInstaller.screenStarted()
         val opened = fresh
         fresh = false
-        AutoInstaller.opened(this, opened, onInstallChange, mayStart = !busy)
+        AutoInstaller.opened(this, opened, onInstallChange, mayStart = !LanguageDownloader.isRunning)
         renderInstall()
         if (opened) openModelsIfAsked(intent)
     }
@@ -149,10 +151,18 @@ class MainActivity : Activity() {
         val ended = installing && percent == null
         val began = !installing && percent != null
         installing = percent != null
-        if (busy || listening) return
+        if (listening) return
         if (ended) preload()
         if (ended || began) showIdle()
         AutoInstaller.problem?.let { statusView.text = getString(R.string.model_failed, it) }
+    }
+
+    /** Back from the language window (or any other screen): the models may have changed. */
+    override fun onRestart() {
+        super.onRestart()
+        if (listening) return
+        showIdle()
+        preload()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -165,19 +175,21 @@ class MainActivity : Activity() {
     }
 
     /** Hali birorta til yo'q, lekin o'zbekchasi yuklanyapti: til so'rash shart emas. */
-    private fun waitingForUzbek() = AutoInstaller.bringsSpeech && ModelManager.installedPack(this) == null
+    private fun waitingForUzbek() = AutoInstaller.bringsSpeech && !ModelManager.appReady(this)
 
     /** Modellarni fonda oldindan yuklaydi — birinchi "Gapirish" kutib qolmasin. */
     private fun preload() {
         val app = applicationContext
-        val packs = ModelManager.installedPacks(app)
+        val chosen = ModelManager.choice(app)?.let { ModelCatalog.pack(it.packId) }
+        val packs = if (chosen != null) listOf(chosen) else ModelManager.installedPacks(app)
         if (packs.isEmpty() || !TinyAsrNative.available) return
         ModelHub.worker.execute {
             for (p in packs) ModelHub.asrHandle(app, p)
-            ModelHub.lidHandle(app)
+            if (chosen == null) ModelHub.lidHandle(app)
         }
+        if (chosen != null) return
         // Til aniqlash modeli yo'q bo'lsa (paketlar uni qo'shishdan oldin o'rnatilgan) — fonda yuklanadi.
-        if (!ModelManager.hasLid(app)) {
+        if (!ModelManager.hasLid(app) && ModelManager.claimLidDownload()) {
             thread(name = "speech-lid") {
                 if (ModelManager.ensureLid(app)) ModelHub.worker.execute { ModelHub.lidHandle(app) }
             }
@@ -187,12 +199,12 @@ class MainActivity : Activity() {
     // ---------------- Jonli yozish ----------------
 
     private fun onMicPressed() {
-        if (busy || stopping) return
+        if (stopping) return
         if (listening) {
             stopLive()
             return
         }
-        if (!TinyAsrNative.available || ModelManager.installedPack(this) == null) {
+        if (!TinyAsrNative.available || !ModelManager.appReady(this)) {
             statusView.setText(if (waitingForUzbek()) R.string.auto_wait else R.string.status_no_model)
             if (TinyAsrNative.available && !waitingForUzbek()) showModelDialog()
             return
@@ -214,16 +226,18 @@ class MainActivity : Activity() {
         val r = LiveRun()
         r.lease = lease
         run = r
-        val startLang = SpeechPrefs.lastLang(app) ?: currentLanguage()
+        val fixed = ModelManager.choice(app)
+        val startLang = fixed?.code ?: SpeechPrefs.lastLang(app) ?: currentLanguage()
         // 1) Recognizer worker oqimida yaratiladi (model kerak bo'lsa yuklanadi). Executor ketma-ket — mikrofon
         //    bo'laklari shu vazifadan KEYIN bajariladi, birinchi so'zlar yo'qolmaydi.
         ModelHub.worker.execute {
             try {
                 r.hold.take()
-                val native = NativeLive(app)
+                val native = NativeLive(app, fixed = fixed)
                 r.auto = native.detector != null
                 // Oxirgi til modeli o'chirilgan bo'lishi mumkin — o'rnatilganlaridan birinchisi.
-                val lang = (listOf(startLang) + NativeLive.LIVE_LANGS).firstOrNull { native.resolver.resolve(it) != null }
+                val candidates = if (fixed != null) listOf(fixed.code) else listOf(startLang) + NativeLive.LIVE_LANGS
+                val lang = candidates.firstOrNull { native.resolver.resolve(it) != null }
                     ?: throw IllegalStateException("no_model")
                 r.rec = LiveRecognizer(native.factory, native.resolver, native.detector, lang, emit = native.wrap { e -> onLiveEvent(r, e) })
                 main.post { if (run === r) showListening(lang, r.auto) }
@@ -294,7 +308,7 @@ class MainActivity : Activity() {
                 r.rec = null
                 try {
                     rec?.finish()
-                    rec?.language?.let { SpeechPrefs.setLastLang(applicationContext, it) }
+                    rec?.language?.takeIf { it in NativeLive.LIVE_LANGS }?.let { SpeechPrefs.setLastLang(applicationContext, it) }
                 } catch (e: Exception) {
                     Log.w(TAG, "live_finish failed: ${e.javaClass.simpleName}")
                     rec?.cancel()
@@ -353,7 +367,8 @@ class MainActivity : Activity() {
     }
 
     private fun showListening(lang: String, auto: Boolean) {
-        statusView.text = if (auto) getString(R.string.status_live_auto, langLabel(lang))
+        statusView.text = if (ModelManager.choice(this) != null) getString(R.string.status_live, langLabel(lang))
+        else if (auto) getString(R.string.status_live_auto, langLabel(lang))
         else getString(R.string.status_live, langLabel(lang)) + "\n" + getString(R.string.status_lid_missing)
     }
 
@@ -368,7 +383,7 @@ class MainActivity : Activity() {
     // ---------------- Sozlamalar va modellar ----------------
 
     private fun showSettings() {
-        if (busy || listening) return
+        if (listening) return
         val script = SpeechPrefs.uzScript(this)
         val items = arrayOf(
             getString(R.string.settings_models),
@@ -439,99 +454,14 @@ class MainActivity : Activity() {
     }
 
     private fun showModelDialog() {
-        if (busy || listening) return
-        val suggested = ModelCatalog.suggestFor(currentLanguage())
-        val packs = listOf(suggested) + ModelCatalog.PACKS.filter { it != suggested }
-        val labels = packs.map { p ->
-            if (ModelManager.isInstalled(this, p)) getString(R.string.pack_installed, packLabel(p))
-            else getString(R.string.pack_download, packLabel(p), p.downloadMb)
-        } + getString(R.string.model_from_file)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.model_title)
-            .setItems(labels.toTypedArray()) { _, which ->
-                when {
-                    which >= packs.size -> pickModelFile()
-                    // O'rnatilgan, lekin til aniqlash fayli yo'q (eski o'rnatish) — yetishmayotganini yuklaymiz.
-                    ModelManager.isInstalled(this, packs[which]) && ModelManager.hasLid(this) -> confirmDelete(packs[which])
-                    else -> downloadPack(packs[which])
-                }
-            }
-            .setNegativeButton(R.string.model_later, null)
-            .show()
+        if (listening) return
+        startActivity(Intent(this, LanguagesActivity::class.java))
     }
 
-    private fun confirmDelete(pack: ModelPack) {
-        AlertDialog.Builder(this)
-            .setMessage(getString(R.string.delete_confirm, packLabel(pack)))
-            .setPositiveButton(R.string.delete) { _, _ ->
-                ModelManager.delete(this, pack)
-                EngineProvider.reset()
-                showIdle()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
-    private fun packLabel(p: ModelPack): String =
-        getString(if (p.id == ModelCatalog.UZ.id) R.string.model_uz else R.string.model_en_ru)
-
-    private fun downloadPack(pack: ModelPack) {
-        busy = true
-        setButtons(false)
-        statusView.text = getString(R.string.model_downloading, 0)
-        thread(name = "speech-download") {
-            val r = runCatching {
-                ModelManager.download(applicationContext, pack) { pct ->
-                    main.post { statusView.text = getString(R.string.model_downloading, pct) }
-                }
-            }
-            onModelChanged(r.exceptionOrNull())
-        }
-    }
-
-    private fun pickModelFile() {
-        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        try {
-            startActivityForResult(i, REQ_IMPORT)
-        } catch (e: Exception) {
-            statusView.setText(R.string.model_failed_generic)
-        }
-    }
-
-    @Deprecated("Activity API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        val uri = data?.data
-        if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || uri == null) return
-        busy = true
-        setButtons(false)
-        statusView.setText(R.string.model_importing)
-        thread(name = "speech-import") {
-            val r = runCatching { ModelManager.importFrom(applicationContext, uri, ModelCatalog.SPEECH_FILES) }
-            onModelChanged(r.exceptionOrNull())
-        }
-    }
-
-    /** Fon oqimidan: model o'zgardi (yoki xato) — dvigatel qayta yuklanadi. */
-    private fun onModelChanged(error: Throwable?) {
-        if (error == null) EngineProvider.reset()
-        main.post {
-            busy = false
-            setButtons(true)
-            if (error == null) {
-                showIdle()
-                preload()
-            } else {
-                val code = (error as? ModelManager.ModelException)?.code ?: "error"
-                Log.w(TAG, "model_failed $code", error)
-                statusView.text = getString(R.string.model_failed, code)
-            }
-        }
-    }
-
-    private fun setButtons(enabled: Boolean) {
-        micButton.isEnabled = enabled
-        settingsButton.isEnabled = enabled
+    private fun packLabel(p: ModelPack): String = when (p) {
+        ModelCatalog.UZ -> getString(R.string.model_uz)
+        ModelCatalog.EN_RU -> getString(R.string.model_en_ru)
+        else -> LanguageNames.of(p, resources.configuration.locales[0])
     }
 
     // ---------------- Yordamchilar ----------------
@@ -547,21 +477,22 @@ class MainActivity : Activity() {
 
     private fun showIdle() {
         micButton.setText(R.string.mic_start)
+        val chosen = ModelManager.choice(this)
         val packs = ModelManager.installedPacks(this)
         statusView.text = when {
             !TinyAsrNative.available -> getString(R.string.status_idle, EngineProvider.describe(applicationContext))
+            chosen != null -> getString(R.string.status_ready, langLabel(chosen.code))
             packs.isEmpty() -> getString(if (waitingForUzbek()) R.string.auto_wait else R.string.status_no_model)
             else -> getString(R.string.status_ready, packs.joinToString(" + ") { packLabel(it) })
         }
     }
 
-    private fun langLabel(lang: String): String = getString(
-        when (lang) {
-            "ru" -> R.string.lang_ru
-            "en" -> R.string.lang_en
-            else -> R.string.lang_uz
-        },
-    )
+    private fun langLabel(lang: String): String = when (lang) {
+        "uz" -> getString(R.string.lang_uz)
+        "ru" -> getString(R.string.lang_ru)
+        "en" -> getString(R.string.lang_en)
+        else -> LanguageNames.of(lang, resources.configuration.locales[0])
+    }
 
     private fun scriptLabel(v: String): String = getString(
         when (v) {

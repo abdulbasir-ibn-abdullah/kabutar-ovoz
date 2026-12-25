@@ -11,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipException
 
@@ -25,7 +26,14 @@ object ModelManager {
     private const val KEY_PACK = "pack"
     private const val KEY_REMOVED = "removed_" // + file name: deleted by the user, never downloaded by itself
 
+    private const val KEY_CHOICE = "choice"
+
     class ModelException(val code: String) : Exception(code)
+
+    private val lidClaimed = AtomicBoolean()
+
+    /** True once per process: the automatic fetch of a missing tinylid is not repeated at every return to the app. */
+    fun claimLidDownload(): Boolean = lidClaimed.compareAndSet(false, true)
 
     @Volatile private var opened: ModelStore? = null
 
@@ -51,6 +59,16 @@ object ModelManager {
 
     /** Paket ishlatishga tayyormi (model + VAD fayllari to'liq). */
     fun isInstalled(ctx: Context, pack: ModelPack): Boolean = isPresent(ctx, pack.asr) && isPresent(ctx, ModelCatalog.VAD)
+
+    /** The language fixed in the language window, or null (automatic). Never used for client apps. */
+    fun choice(ctx: Context): LanguageChoice? = LanguageChoice.parse(prefs(ctx).getString(KEY_CHOICE, null))
+        ?.takeIf { c -> ModelCatalog.pack(c.packId)?.let { isInstalled(ctx, it) } == true }
+
+    fun setChoice(ctx: Context, choice: LanguageChoice?) =
+        prefs(ctx).edit().apply { if (choice == null) remove(KEY_CHOICE) else putString(KEY_CHOICE, choice.encode()) }.apply()
+
+    /** Can the app's own screen and keyboard recognize anything? */
+    fun appReady(ctx: Context): Boolean = choice(ctx) != null || installedPack(ctx) != null
 
     /** O'rnatilgan hamma paketlar (jonli rejim tilga qarab ulardan tanlaydi). */
     fun installedPacks(ctx: Context): List<ModelPack> = ModelCatalog.PACKS.filter { isInstalled(ctx, it) }
@@ -91,16 +109,18 @@ object ModelManager {
         setRemoved(ctx, pack.asr, true)
         File(dir(ctx), pack.asr.name).delete()
         if (prefs(ctx).getString(KEY_PACK, null) == pack.id) prefs(ctx).edit().remove(KEY_PACK).apply()
+        if (LanguageChoice.parse(prefs(ctx).getString(KEY_CHOICE, null))?.packId == pack.id) setChoice(ctx, null)
     }
 
     /**
-     * Serverdan yuklaydi (fon oqimida chaqiring): paket modeli + yetishmayotgan VAD va tinylid. progress(0..100).
+     * TinyASR repozitoriysidan yuklaydi (fon oqimida chaqiring): paket modeli + yetishmayotgan VAD (ichki paketlarda
+     * tinylid ham). progress(0..100).
      * Asosiy paket hali yo'q bo'lsa shu paket asosiy bo'ladi.
      * Xato kodlari: http_<kod>, network (ulanmadi), interrupted (yarmida uzildi), no_space, io (disk), too_big, bad_checksum.
      */
     fun download(ctx: Context, pack: ModelPack, signal: CancelSignal = CancelSignal(), progress: (Int) -> Unit) {
-        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), signal, progress) }
-        if (installedPackOrNull(ctx) == null) select(ctx, pack)
+        store(ctx).exclusive { downloadFiles(ctx, LanguageChoice.filesFor(pack), signal, progress) }
+        if (pack in ModelCatalog.PACKS && installedPackOrNull(ctx) == null) select(ctx, pack)
         progress(100)
     }
 
@@ -135,37 +155,42 @@ object ModelManager {
         var done = 0L
         for (f in files) {
             progress((done * 100 / total).toInt()) // also lets a cancelled download end before it connects
-            val url = URL(f.baseUrl + f.remote)
-            Log.i(TAG, "model_download start file=${f.name}")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
+            val base = done
+            firstWorking(f.urls, { signal.isCancelled }) { url ->
+                downloadOne(ctx, f, URL(url), signal) { written -> progress(((base + written) * 100 / total).toInt()) }
             }
-            try {
-                signal.onCancel { conn.disconnect() } // wakes a connect or read that would wait up to 30 s
-                val code = try {
-                    conn.responseCode
-                } catch (e: Exception) {
-                    throw ModelException("network")
-                }
-                if (code != 200) throw ModelException("http_$code")
-                val base = done
-                conn.inputStream.use { raw ->
-                    val input = if (f.remote.endsWith(".gz")) GZIPInputStream(BufferedInputStream(raw), 64 * 1024) else raw
-                    store(ctx).install(input, listOf(f), "bad_checksum") { written -> progress(((base + written) * 100 / total).toInt()) }
-                }
-                setRemoved(ctx, f, false)
-                done += f.size
-            } catch (e: ModelException) {
-                throw e
+            setRemoved(ctx, f, false)
+            done += f.size
+        }
+    }
+
+    private fun downloadOne(ctx: Context, f: ModelFile, url: URL, signal: CancelSignal, onBytes: (Long) -> Unit) {
+        Log.i(TAG, "model_download start file=${f.name} host=${url.host}")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+        }
+        try {
+            signal.onCancel { conn.disconnect() } // wakes a connect or read that would wait up to 30 s
+            val code = try {
+                conn.responseCode
             } catch (e: Exception) {
-                Log.w(TAG, "model_download failed", e)
-                throw ModelException(transferCode(e))
-            } finally {
-                signal.onCancel(null)
-                conn.disconnect()
+                throw ModelException("network")
             }
+            if (code != 200) throw ModelException("http_$code")
+            conn.inputStream.use { raw ->
+                val input = if (f.remote.endsWith(".gz")) GZIPInputStream(BufferedInputStream(raw), 64 * 1024) else raw
+                store(ctx).install(input, listOf(f), "bad_checksum", onBytes)
+            }
+        } catch (e: ModelException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "model_download failed", e)
+            throw ModelException(transferCode(e))
+        } finally {
+            signal.onCancel(null)
+            conn.disconnect()
         }
     }
 

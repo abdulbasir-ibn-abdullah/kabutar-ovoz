@@ -76,6 +76,7 @@ Full description (max 4000):
     What you can do
     • Dictate and watch the text appear as you speak, at the cursor. Fix mistakes with your keyboard, or select a word and say it again.
     • Speak Uzbek, Russian or English. The language is checked again after every pause.
+    • Other languages: open "Language models", download the model you need and choose the language. Reading aloud is Uzbek only.
     • Write Uzbek in Latin, the new Latin alphabet (2027 plan) or Cyrillic.
     • Use the voice keyboard to dictate into other apps. A "Keyboard" button brings your usual keyboard back. It does not record in password fields.
     • Have Uzbek text read aloud: type or paste it and press play.
@@ -88,7 +89,7 @@ Full description (max 4000):
     • The microphone is used only while you record.
 
     Good to know
-    • On first open the app downloads Uzbek (speech and voice, about 98 MB) by itself; you can cancel it. Russian/English is a separate download of about 33 MB.
+    • On first open the app downloads Uzbek (speech and voice, about 98 MB) by itself; you can cancel it. Other languages are separate downloads of about 30 to 40 MB each, from the developer of the speech engine on GitHub.
     • Needs a 64-bit ARM phone with Android 7.0 or newer.
     • Recognition makes mistakes, especially with noise. Check important text.
 
@@ -144,6 +145,7 @@ Full description:
     Imkoniyatlar
     • Gapiring — matn kursor turgan joyga darhol yozilib boradi. Xatoni klaviaturada tuzating yoki so‘zni belgilab qayta ayting.
     • O‘zbek, rus va ingliz tillari. Har pauzadan keyin til qayta aniqlanadi.
+    • Boshqa tillar: «Til modellari» oynasida kerakli modelni yuklab oling va tilni tanlang. Ovozda o‘qish faqat o‘zbekcha.
     • O‘zbekcha matn lotin, yangi lotin (2027-yil rejasi) yoki kirill yozuvida.
     • Ovozli klaviatura orqali boshqa ilovalarga gapirib yozing. «Klaviatura» tugmasi odatdagi klaviaturangizni qaytaradi. Parol maydonida yozib olinmaydi.
     • O‘zbekcha matnni ovozda o‘qib berish: matnni yozing yoki qo‘ying va tinglang.
@@ -156,7 +158,7 @@ Full description:
     • Mikrofon faqat yozib olish paytida ishlatiladi.
 
     Bilib qo‘ying
-    • Birinchi ochilganda o‘zbekcha (nutq va ovoz, taxminan 98 MB) o‘zi yuklanadi, bekor qilish mumkin. Ruscha/inglizcha alohida, taxminan 33 MB.
+    • Birinchi ochilganda o‘zbekcha (nutq va ovoz, taxminan 98 MB) o‘zi yuklanadi, bekor qilish mumkin. Boshqa tillar alohida, har biri taxminan 30–40 MB, nutq dvigateli ishlab chiquvchisining GitHub’idan yuklanadi.
     • 64-bitli ARM protsessorli, Android 7.0 yoki yangiroq telefon kerak.
     • Tanishda xato bo‘lishi mumkin, ayniqsa shovqinda. Muhim matnni tekshiring.
 
@@ -193,8 +195,8 @@ What the code does (checked in the source and the release build):
 | Audio from Kabutar (AIDL `transcribe` / live stream) | Read on the device; only the recognised text is returned to Kabutar |
 | Recognised and typed text | Shown in the app, inserted into the field you dictate into, or copied when you press Copy. Not stored by the app, not sent, not logged |
 | Settings (language, script, microphone) | Local preferences; system backup is off (`allowBackup=false`) |
-| Network | Only `ModelManager`: HTTPS GET of public model and voice files from `oq-kabutar.uz/speech-models/`. No query parameters, identifiers or user content |
-| Server side of that download | An ordinary web server log: IP address, time, file, and Android's default User-Agent (Android version, device model) |
+| Network | Only `ModelManager`: HTTPS GET of public files. Speech recognition models from `raw.githubusercontent.com/dkaraush/tinyasr` (pinned commit; if that fails, the Uzbek and English/Russian files from `oq-kabutar.uz/speech-models/`), the Uzbek voice from `oq-kabutar.uz/speech-models/`. No query parameters, identifiers or user content |
+| Server side of those downloads | GitHub (models) and our web server (voice, fallback model downloads) see an IP address, time, file, and Android's default User-Agent (Android version, device model) |
 
 Permissions: `RECORD_AUDIO`, `INTERNET` only. No analytics, ads or crash-reporting library (the app has no runtime
 dependencies). ONNX Runtime 1.22.0 and `libkabutar_tts.so` import no socket functions. `libkabutar_speech.so` does:
@@ -207,7 +209,7 @@ Answers:
 - On-device hand-over of text to Kabutar or to the field being typed in happens on the user's own action, which Play
   excludes from "sharing".
 
-Owner to confirm: "No" assumes the download server log is used only to serve the files and for security, is deleted
+Owner to confirm: "No" assumes the download from GitHub is a transfer the user expects for a feature of the app (GitHub handles it under its own privacy statement), and that our server log is used only to serve the files and for security, is deleted
 after `<N days>`, and is never linked to users or used for statistics about people. If IP addresses or User-Agents are
 analysed, the form must say so. Kabutar's own Data safety form covers what Kabutar does with the text.
 
@@ -243,10 +245,13 @@ The system permission dialog is shown when the user first taps the microphone. I
 
     Data we collect. The app has no accounts, ads, analytics or tracking and sends us no personal data.
 
-    Downloads. When you open the app, it downloads the missing Uzbek language model and voice from oq-kabutar.uz over
-    HTTPS by itself (you can cancel); other languages only when you choose them. Like
-    any web server, ours records your IP address, the time, the file and your Android version and device model. These
-    logs are used only to deliver files and protect the server, and are deleted after <N days>.
+    Downloads. When you open the app, it downloads the missing Uzbek language model and voice over HTTPS by itself
+    (you can cancel); other languages only when you choose them. Speech recognition models come directly from the
+    TinyASR developer's repository on GitHub (raw.githubusercontent.com): GitHub sees your IP address, the time, the
+    file and your Android version and device model, and handles them under GitHub's privacy statement. If GitHub
+    cannot be reached, the Uzbek and English/Russian models come from oq-kabutar.uz. The Uzbek voice always comes from
+    oq-kabutar.uz: like any web server, ours records the same data. Our logs are used only to deliver
+    files and protect the server, and are deleted after <N days>.
 
     Stored on your device. Settings and downloaded models. Uninstalling the app or clearing its data removes them;
     models can also be deleted in the app.
@@ -268,10 +273,13 @@ The system permission dialog is shown when the user first taps the microphone. I
 
     Yig‘iladigan ma’lumot. Akkaunt, reklama, analitika va kuzatuv yo‘q; ilova bizga shaxsiy ma’lumot yubormaydi.
 
-    Yuklab olish. Ilova ochilganda yetishmayotgan o‘zbekcha model va ovoz oq-kabutar.uz serveridan HTTPS orqali o‘zi
-    yuklanadi (bekor qilish mumkin), boshqa tillar faqat siz tanlaganda. Har qanday veb-server kabi u
-    IP manzil, vaqt, fayl nomi, Android versiyasi va qurilma modelini qayd etadi. Bu jurnal faqat faylni yetkazish va
-    serverni himoya qilish uchun ishlatiladi va <N kun>dan keyin o‘chiriladi.
+    Yuklab olish. Ilova ochilganda yetishmayotgan o‘zbekcha model va ovoz HTTPS orqali o‘zi yuklanadi (bekor qilish
+    mumkin), boshqa tillar faqat siz tanlaganda. Nutqni tanish modellari to‘g‘ridan-to‘g‘ri TinyASR ishlab
+    chiquvchisining GitHub’dagi repozitoriysidan (raw.githubusercontent.com) olinadi: GitHub IP manzilingiz, vaqt, fayl
+    nomi, Android versiyasi va qurilma modelini ko‘radi va ularni o‘z maxfiylik siyosati bo‘yicha qayta ishlaydi.
+    GitHub ishlamasa, o‘zbekcha va inglizcha/ruscha modellar oq-kabutar.uz’dan olinadi. O‘zbekcha ovoz doim
+    oq-kabutar.uz’dan olinadi: har qanday veb-server kabi u ham shu ma’lumotlarni qayd etadi. Bizning
+    jurnal faqat faylni yetkazish va serverni himoya qilish uchun ishlatiladi va <N kun>dan keyin o‘chiriladi.
 
     Qurilmada saqlanadi: sozlamalar va yuklangan modellar. Ilovani o‘chirsangiz ular ham o‘chadi.
 

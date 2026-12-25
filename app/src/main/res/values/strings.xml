@@ -14,12 +14,10 @@
     <string name="status_mic_error">Could not open the microphone</string>
     <string name="status_no_permission">Microphone permission denied</string>
     <string name="model_button">Language model</string>
-    <string name="model_title">Which language do you speak? The model downloads once</string>
     <string name="model_item">%1$s (~%2$d MB)</string>
     <string name="model_uz">Uzbek</string>
     <string name="model_en_ru">Russian / English</string>
     <string name="model_from_file">Install from file (test)</string>
-    <string name="model_later">Later</string>
     <string name="model_downloading">Downloading model… %1$d%%</string>
     <string name="model_importing">Checking file…</string>
     <string name="model_failed">Model not installed: %1$s</string>
@@ -54,8 +52,6 @@
     <string name="ui_lang_en">English</string>
     <string name="mic_voice">Default (voice recognition)</string>
     <string name="mic_raw">MIC (louder on some phones)</string>
-    <string name="pack_installed">%1$s — installed (delete)</string>
-    <string name="pack_download">%1$s — download (~%2$d MB)</string>
     <string name="delete_confirm">Delete the %1$s model?</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
@@ -64,4 +60,20 @@
     <string name="auto_downloading_speech">Downloading Uzbek speech recognition (%1$d MB)… %2$d%%</string>
     <string name="auto_downloading_voice">Downloading the Uzbek voice (%1$d MB)… %2$d%%</string>
     <string name="auto_wait">Uzbek is being downloaded. You can speak as soon as it is ready.</string>
+    <!-- Language window -->
+    <string name="languages_note">Speech to text only. Reading aloud is Uzbek only. Models are downloaded from the developer\'s repository on GitHub (TinyASR, GPL-3.0); if GitHub fails, the Uzbek and English/Russian ones come from oq-kabutar.uz.</string>
+    <string name="languages_waiting">%1$s: waiting for another download to finish…</string>
+    <string name="languages_auto">Automatic: Uzbek, Russian, English</string>
+    <string name="languages_auto_sub">Detected after every pause, from the models on this phone</string>
+    <string name="languages_selected">Selected: %1$s · %2$d MB</string>
+    <string name="languages_in_use">Used by automatic mode · %1$d MB</string>
+    <string name="languages_downloaded">Downloaded, not selected · %1$d MB</string>
+    <string name="languages_available">Download · %1$d MB</string>
+    <string name="languages_downloading">%1$s: downloading… %2$d%%</string>
+    <string name="languages_download_confirm">Download %1$s (%2$d MB) from GitHub?</string>
+    <string name="languages_download">Download</string>
+    <string name="languages_use">Use: %1$s</string>
+    <string name="languages_missing">Download the missing language detection files</string>
+    <string name="languages_busy">Another download is running</string>
+    <string name="languages_using_auto">Automatic mode is on</string>
 </resources>

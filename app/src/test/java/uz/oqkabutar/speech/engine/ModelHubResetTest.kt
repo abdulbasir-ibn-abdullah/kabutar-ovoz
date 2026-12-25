@@ -69,7 +69,7 @@ class ModelHubResetTest {
         val src = java.io.File(app, "src/main/java/uz/oqkabutar/speech/MainActivity.kt").readText()
         fun body(name: String) = src.substringAfter("private fun $name(").substringBefore("\n    }\n")
         val start = body("startLive")
-        assertTrue(start.indexOf("hold.take()") in 0 until start.indexOf("NativeLive(app)"))
+        assertTrue(start.indexOf("hold.take()") in 0 until start.indexOf("NativeLive(app"))
         for (end in listOf("stopLive", "abortLive")) assertTrue(end, body(end).substringAfter("finally").contains("hold.release()"))
     }
 

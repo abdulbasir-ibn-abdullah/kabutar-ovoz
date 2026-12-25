@@ -6,8 +6,11 @@
 - The native library built from that commit (`libtinyasr.a`, linked into `libkabutar_speech.so`) is part of every APK
   that includes the real engine. The corresponding source is this repository plus the pinned TinyASR commit above
   (`bash native/build_tinyasr.sh` fetches exactly that commit).
-- The speech models (`uz.tzf`, `en-ru-uk.tzf`, `tinylid.bin`, `tinypar.tpar`) come from the same repository/commit and
-  are distributed under the same terms; they are downloaded at run time from the host in `docs/MODELS.md`.
+- The speech models (all `models/*.tzf.gz` and `tinylid.bin`; `tinypar` is not downloaded) come from the same
+  repository/commit and
+  are distributed under the same terms (the README: "including the model files in `models/`"); the app downloads them
+  at run time directly from that repository on GitHub (for the Uzbek and English/Russian files, with an unmodified copy
+  on oq-kabutar.uz as a fallback). The repository states no separate licence or model card per model.
 - Attribution from the TinyASR project: the models were trained primarily on YODAS v3
   (ESPnet, https://huggingface.co/datasets/espnet/yodas3, Creative Commons Attribution 3.0,
   https://creativecommons.org/licenses/by/3.0/; per-source attribution is on the dataset card), and the Uzbek model was

@@ -16,12 +16,10 @@
     <string name="status_mic_error">Mikrofonni ochib bo\'lmadi</string>
     <string name="status_no_permission">Mikrofon ruxsati berilmadi</string>
     <string name="model_button">Til modeli</string>
-    <string name="model_title">Qaysi tilda gapirasiz? Model bir marta yuklanadi</string>
     <string name="model_item">%1$s (~%2$d MB)</string>
     <string name="model_uz">O\'zbekcha</string>
     <string name="model_en_ru">Ruscha / inglizcha</string>
     <string name="model_from_file">Fayldan o\'rnatish (sinov)</string>
-    <string name="model_later">Keyinroq</string>
     <string name="model_downloading">Model yuklanmoqda… %1$d%%</string>
     <string name="model_importing">Fayl tekshirilmoqda…</string>
     <string name="model_failed">Model o\'rnatilmadi: %1$s</string>
@@ -56,8 +54,6 @@
     <string name="ui_lang_en">English</string>
     <string name="mic_voice">Standart (ovozni tanish)</string>
     <string name="mic_raw">MIC (ba\'zi telefonlarda balandroq)</string>
-    <string name="pack_installed">%1$s — o\'rnatilgan (o\'chirish)</string>
-    <string name="pack_download">%1$s — yuklash (~%2$d MB)</string>
     <string name="delete_confirm">%1$s modeli o\'chirilsinmi?</string>
     <string name="delete">O\'chirish</string>
     <string name="cancel">Bekor qilish</string>
@@ -66,4 +62,20 @@
     <string name="auto_downloading_speech">O\'zbekcha nutqni tanish yuklanmoqda (%1$d MB)… %2$d%%</string>
     <string name="auto_downloading_voice">O\'zbekcha ovoz yuklanmoqda (%1$d MB)… %2$d%%</string>
     <string name="auto_wait">O\'zbek tili yuklanmoqda. Tayyor bo\'lishi bilan gapirishingiz mumkin.</string>
+    <!-- Language window -->
+    <string name="languages_note">Faqat ovozni matnga o‘girish uchun. Ovoz chiqarib o‘qish faqat o‘zbekcha. Modellar GitHub’dagi ishlab chiquvchi (TinyASR, GPL-3.0) repozitoriysidan yuklanadi; GitHub ishlamasa, o‘zbekcha va inglizcha/ruscha modellar oq-kabutar.uz’dan olinadi.</string>
+    <string name="languages_waiting">%1$s: boshqa yuklash tugashi kutilyapti…</string>
+    <string name="languages_auto">Avtomatik: o‘zbek, rus, ingliz</string>
+    <string name="languages_auto_sub">Har pauzadan keyin aniqlanadi (telefondagi modellardan)</string>
+    <string name="languages_selected">Tanlangan: %1$s · %2$d MB</string>
+    <string name="languages_in_use">Avtomatik rejim ishlatadi · %1$d MB</string>
+    <string name="languages_downloaded">Yuklab olingan, tanlanmagan · %1$d MB</string>
+    <string name="languages_available">Yuklab olish · %1$d MB</string>
+    <string name="languages_downloading">%1$s: yuklanmoqda… %2$d%%</string>
+    <string name="languages_download_confirm">%1$s (%2$d MB) GitHub’dan yuklab olinsinmi?</string>
+    <string name="languages_download">Yuklab olish</string>
+    <string name="languages_use">Ishlatish: %1$s</string>
+    <string name="languages_missing">Yetishmayotgan til aniqlash fayllarini yuklash</string>
+    <string name="languages_busy">Boshqa yuklash ketyapti</string>
+    <string name="languages_using_auto">Avtomatik rejim yoqildi</string>
 </resources>

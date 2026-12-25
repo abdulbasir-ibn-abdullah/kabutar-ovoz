@@ -286,6 +286,11 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
     // ---------------- Tugmalar ----------------
 
     private fun onLang() {
+        // A language fixed in the language window is changed there, not by cycling.
+        if (ModelManager.choice(this) != null) {
+            openModels()
+            return
+        }
         val next = VoiceChoices.nextLang(lang())
         prefs().edit().putString(KEY_LANG, next).apply()
         langButton.text = langLabel(next)
@@ -361,7 +366,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
         micButton.setText(R.string.ime_mic_start)
         micButton.isEnabled = !password
         actionButton.visibility = View.GONE
-        langButton.text = langLabel(lang())
+        langButton.text = ModelManager.choice(this)?.code?.uppercase() ?: langLabel(lang())
         scriptButton.text = scriptLabel(SpeechPrefs.uzScript(this))
         enterButton.text = enterLabel(info)
         when {
@@ -416,7 +421,7 @@ class VoiceIme : InputMethodService(), VoiceSession.Listener {
         },
     )
 
-    private fun modelReady(): Boolean = TinyAsrNative.available && ModelManager.installedPack(this) != null
+    private fun modelReady(): Boolean = TinyAsrNative.available && ModelManager.appReady(this)
 
     private fun hasMicPermission(): Boolean =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

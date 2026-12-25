@@ -14,11 +14,28 @@ and the wait after an error are kept in memory only: if Android ends the app's p
 these screens, also from a client app, may start the download again. Finished files are kept. A pack or voice that the user deleted is not downloaded again until the user installs it by hand. Other
 languages: Settings -> Language models. The sizes shown are `ModelFile.download` (the .gz on the host); update them with the files.
 
-Base URL (a **build-time constant**, `ModelCatalog.MODEL_BASE_URL`; forks may change it and host their own copy):
+Base URL (a **build-time constant**, `ModelCatalog.MODEL_BASE_URL`): the upstream developer's repository, pinned to
+the commit the library is built from (`ModelCatalog.UPSTREAM_COMMIT`), over HTTPS:
 
-    https://oq-kabutar.uz/speech-models/tinyasr-27a9038/
+    https://raw.githubusercontent.com/dkaraush/tinyasr/27a9038d667b49350b529dfcadb45c210f98be75/models/
 
-Layout (flat directory, gzip-compressed files taken unmodified from the TinyASR repository, commit `27a9038`):
+**Fallback:** if GitHub fails (no connection, HTTP error, broken transfer, wrong content), the files our server already
+served to earlier versions (`uz.tzf`, `en-ru-uk.tzf`, `silero_vad.onnx`, `tinylid.bin`) are fetched from
+`ModelCatalog.FALLBACK_BASE_URL` (`https://oq-kabutar.uz/speech-models/tinyasr-27a9038/`) with the same size and
+SHA-256 check. Keep those files there. The other models come from GitHub only. The files are ordinary git blobs (not LFS pointers); the app
+requests `<name>.gz`, unpacks while downloading and accepts only the listed size and SHA-256. There is no resume: an
+interrupted file starts again, finished files stay.
+
+**Language window** (Settings -> Language models, or the button on the main screen): all 38 recognition models of the
+commit. The list with sizes, checksums and the language codes inside each model is `model/LanguageCatalog.kt` (the two
+built-in packs are in `ModelCatalog.kt`). A user downloads, selects and removes them; only Uzbek is ever downloaded
+without a tap. Choosing a language fixes it for the app's screen and voice keyboard (no automatic detection); the
+service for client apps keeps using only the built-in packs. Reading aloud is Uzbek only.
+
+When the pinned commit changes, regenerate the catalog: download every `models/*.gz`, compute both sizes and SHA-256,
+and read the language codes by loading each model with that commit's library (`tinyasr_lang`).
+
+The files the automatic download and "self-hosting" use (commit `27a9038`):
 
 | File | Purpose | sha256 of the decompressed file |
 |---|---|---|
@@ -47,7 +64,7 @@ app checks only the decompressed content.
 
 The authoritative checksums are the constants in `app/src/main/java/uz/oqkabutar/speech/model/ModelCatalog.kt`.
 
-## Self-hosting
+## Self-hosting (our fallback host, and forks)
 1. Obtain the files: `bash tools/fetch_models.sh <target-dir>` downloads them from the TinyASR repository at the pinned
    commit (`models/*.gz`), verifies the sha256 of each .gz and of the decompressed content, and installs them with
    0755/0644 permissions (`--dry-run` prints the plan without touching the network).
