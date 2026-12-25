@@ -92,3 +92,12 @@ Signed APK and AAB built by CI, published, served from the site. On an A25 with 
   something is being recorded.
 - Without a recognition model `transcribe` answers `engine_not_ready`, never the stub's test sentence.
 - JVM tests only, no phone run.
+
+## Language window: all TinyASR models (2026-12-25, not released)
+- Button on the main screen (and Settings -> Language models): all 38 recognition models of the pinned commit with size
+  and state (chosen / used by automatic mode / downloaded / available); download with cancel, choose a language, delete,
+  install from file. Catalog: `model/LanguageCatalog.kt`.
+- Speech files (Uzbek too) now come from the TinyASR repository on GitHub, not from our server; the Uzbek voice still
+  comes from our server (it is not part of that repository).
+- A chosen language is used by the app screen and voice keyboard only; the service for client apps and AIDL are unchanged.
+- Checked: JVM tests; every model loads with the pinned library on a PC. NOT run on a phone.

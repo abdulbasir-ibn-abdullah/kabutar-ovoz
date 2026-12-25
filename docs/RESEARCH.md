@@ -14,6 +14,17 @@
 - Licence wording verified against the TinyASR LICENSE/README at the pinned commit.
 - TODO: ONNX Runtime and Rust-crate notices, YODAS wording (see `THIRD_PARTY_NOTICES.md`).
 
+## All-language models (2026-12-25)
+- The pinned commit has 38 recognition models (`models/*.tzf.gz`, 28-40 MB each compressed, about 1.35 GB together),
+  plus Silero VAD, tinylid and tinypar. Ordinary git blobs, served as binary by `raw.githubusercontent.com` (no LFS).
+- Source chosen: GitHub raw at the pinned commit, not our server (owner's request: usable without Kabutar), for every
+  speech file including Uzbek. A HuggingFace copy exists (`TelegramMessenger/TinyASR`); not used.
+- The engine needs only the model file and Silero VAD; languages are codes written inside the model. All 38 files were
+  loaded with the library built from the pinned commit on a PC (x86-64). Recognition quality of the other languages was
+  not tested, nor any of them on a phone.
+- Licence: GPL-3.0-or-later for the repository including `models/`. Unclear: no per-model licence or card; the training
+  data note (YODAS v3, CC BY 3.0, "per-source attribution is on the dataset card") is general.
+
 ## Alternatives
 No systematic comparison against other on-device engines is recorded here yet.
 

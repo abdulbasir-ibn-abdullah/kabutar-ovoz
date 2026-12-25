@@ -2,10 +2,12 @@
 
 Free, open-source (GPL-3.0-or-later) Android app, package `uz.oqkabutar.speech`. Speech recognition runs entirely
 on the device ([TinyASR](https://github.com/dkaraush/tinyasr)); audio and text never leave the phone. The network is
-used once, to download language models.
+used only to download language models (from the TinyASR repository on GitHub) and the Uzbek voice.
 
 - **Live mode:** press "speak" and text is typed at the cursor in real time; the language (Uzbek / Russian /
   English) is re-detected at every pause; Uzbek can be written in Latin, the new Latin (2027) or Cyrillic.
+- **Other languages:** the language window lists every TinyASR model (38 of them); download, select and remove them.
+  Recognition only: reading aloud is Uzbek.
 - **Voice keyboard:** speak into any app's text field; a "Keyboard" button brings your usual keyboard back (there is
   no letter layout). Turn it on in Settings → Voice keyboard. Recording is off in password fields.
 - **Read text aloud (Uzbek):** a separate screen speaks typed or pasted text with a [Piper](https://github.com/OHF-Voice/piper1-gpl)
@@ -13,8 +15,9 @@ used once, to download language models.
 - **Service for other apps:** an AIDL service (`ISpeechService`) lets other apps send audio and receive text. The full
   contract is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Only trusted callers are served: a certificate allowlist
   ("Trust list v1") is checked on every call.
-- **Models:** downloaded on first use from a host defined by a build-time constant; layout and self-hosting in
-  [`docs/MODELS.md`](docs/MODELS.md).
+- **Models:** speech models come straight from the upstream repository at the pinned commit, checked by SHA-256; see
+  [`docs/MODELS.md`](docs/MODELS.md). The TinyASR models are by the TinyASR project (GPL-3.0-or-later), trained mainly on
+  YODAS v3 (CC BY 3.0), the Uzbek one with kotib.ai.
 
 ## Build
 ```bash
@@ -43,7 +46,7 @@ espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT), pinned in `native/build_pip
 # Ovoz ⇄ Matn (kabutar-ovoz) — telefonda ovozni matnga o'girish
 
 Ochiq kodli (GPL-3.0, `LICENSE`) alohida Android ilova, paket `uz.oqkabutar.speech`. Mustaqil Gradle loyihasi. Hammasi telefonda: ovoz ham, matn ham hech qayerga yuborilmaydi; internet faqat til
-modelini bir marta yuklash uchun.
+modeli (GitHub) va o'zbekcha ovozni yuklash uchun.
 
 - **Ekran (jonli rejim):** tahrirlanadigan maydon — "Gapirish" bosilgach matn real vaqtda KURSOR joyiga yozilib
   boradi, faqat qayta bosilganda to'xtaydi; har pauzadan keyin til qayta aniqlanadi (tinylid: o'zbek / rus / ingliz),
@@ -57,8 +60,8 @@ modelini bir marta yuklash uchun.
   sertifikat ruxsat ro'yxati bo'yicha tekshiriladi (`docs/PROTOCOL.md`, "Trust list v1").
 - **Dvigatel:** [TinyASR](https://github.com/dkaraush/tinyasr) (GPL-3.0; `uz` modeli: en, uz-Latn, uz-Latin-Russian,
   uz-Cyrl). Native kutubxona yig'ilmagan build — debug'da **STUB** (doim sinov matni, `[STUB] ...`), release'da `engine_not_ready`.
-- **Model:** o'zbekcha model va ovoz ilova ochilganda o'zi (~98 MB, bekor qilish mumkin), boshqa tillar sozlamalardan; `ModelCatalog.MODEL_BASE_URL` dan bir marta yuklanadi
-  (sha256 tekshiruvi): o'zbek paketi ~39 MB (model + VAD + tinylid), rus/ingliz paketi ~33 MB (ixtiyoriy).
+- **Model:** o'zbekcha model va ovoz ilova ochilganda o'zi (~98 MB, bekor qilish mumkin), boshqa tillar "Til modellari" oynasidan; nutq modellari TinyASR repozitoriysidan (GitHub, qotirilgan commit) bir marta yuklanadi
+  (sha256 tekshiruvi): o'zbek paketi ~40 MB (model + VAD + tinylid), boshqa modellar 30–40 MB (ixtiyoriy).
   Joylashuv va o'z serveringizda joylash — `docs/MODELS.md`. Zaxira — "Fayldan o'rnatish".
 
 ## Build
@@ -138,7 +141,7 @@ apksigner verify --print-certs kabutar-ovoz-0.2.0.apk | grep 'certificate SHA-25
 # must equal 8C:E9:81:CC:85:FC:87:62:D3:56:01:46:6E:CB:A5:45:4F:78:5F:AF:97:3D:D6:1E:AC:26:02:E5:04:07:E8:4D
 ```
 
-**Hosting the models:** `bash tools/fetch_models.sh <dir>` fetches the five TinyASR model files at the pinned commit,
+**Hosting the models (forks):** `bash tools/fetch_models.sh <dir>` fetches the five TinyASR model files at the pinned commit,
 verifies both sha256 values and lays them out for a static HTTPS host (`docs/MODELS.md`; point
 `ModelCatalog.MODEL_BASE_URL` at it).
 

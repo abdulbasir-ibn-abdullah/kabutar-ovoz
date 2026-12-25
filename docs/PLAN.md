@@ -26,6 +26,11 @@ Stages (each ends with a review and a note in `DONE.md`):
    - two copies of the read-aloud screen at once (split screen, or opened from two apps): only the newest one gets
      updates, the older copy stops updating until it is opened again.
 
+7. **[CODE DONE, not released, not run on a phone]** **Language window** with every TinyASR model (see `MODELS.md`).
+   Phone test: download/cancel/no network/full disk, select a language and dictate (app and keyboard), delete the
+   selected one, that Kabutar still gets Uzbek while another language is selected, raw.githubusercontent.com speed and
+   availability from Uzbekistan. Also: the published privacy policy must name GitHub (`PLAY.md` section 5).
+
 Verify on device: the live-stream watchdog (`StreamWatchdog`) ends a session whose blocked pipe read does not wake
 when another thread closes the `ParcelFileDescriptor`.
 
