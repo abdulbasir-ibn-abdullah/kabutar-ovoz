@@ -25,6 +25,7 @@
     <string name="tts_install_failed">The voice was not installed: %1$s</string>
     <string name="tts_no_space">not enough free space on the phone</string>
     <string name="tts_no_network">no internet connection</string>
+    <string name="tts_interrupted">the connection broke off</string>
     <string name="tts_unknown_file">this is not the voice file of this app version</string>
     <string name="licences_title">Licences</string>
     <string name="tts_credit">Voice: Piper uz_UZ-cv30fd02-medium. Recordings: Mozilla Common Voice 27.0, Uzbek (CC0): https://commonvoice.mozilla.org\n\nTrained further from a voice based on the Hi-Fi TTS dataset by E. Bakhturina, V. Lavrukhin, B. Ginsburg and Y. Zhang (CC BY 4.0, modified): https://www.openslr.org/109/ , https://creativecommons.org/licenses/by/4.0/</string>

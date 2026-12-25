@@ -56,6 +56,12 @@ class ModelStoreTest {
         assertEquals(listOf("a.bin"), files())
     }
 
+    @Test fun `a disk problem has its own code`() {
+        val gone = File(tmp.root, "gone")
+        assertEquals("io", code { ModelStore(gone) { Long.MAX_VALUE }.install(ByteArrayInputStream(good), listOf(a), "x") })
+        assertEquals("no_space", code { ModelStore(gone) { 0 }.install(ByteArrayInputStream(good), listOf(a), "x") })
+    }
+
     @Test fun `free space is checked before anything is written`() {
         assertEquals("no_space", code { store(free = a.size).requireSpace(a.size) })
         store(free = a.size + ModelStore.SPACE_RESERVE).requireSpace(a.size)

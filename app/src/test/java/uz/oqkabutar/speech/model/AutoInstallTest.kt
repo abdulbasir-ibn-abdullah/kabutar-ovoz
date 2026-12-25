@@ -86,6 +86,25 @@ class AutoInstallTest {
         }
     }
 
+    @Test fun `a broken transfer is not repeated on every return`() {
+        var now = 0L
+        val policy = AutoInstallPolicy { now }
+        policy.opened(fresh = true)
+        policy.failed("interrupted")
+        policy.opened(fresh = true)
+        assertFalse(policy.mayStart)
+        now += 2 * 60_000
+        assertTrue(policy.mayStart)
+        policy.failed("interrupted")
+        now += 2 * 60_000
+        assertFalse("the pause doubles", policy.mayStart)
+        now += 2 * 60_000
+        assertTrue(policy.mayStart)
+        repeat(20) { policy.failed("interrupted") }
+        now += AutoInstallPolicy.LATER_MS
+        assertTrue("never longer than half an hour", policy.mayStart)
+    }
+
     // --- Running ---
 
     private val background = ArrayDeque<() -> Unit>()
@@ -94,7 +113,7 @@ class AutoInstallTest {
     private val policy = AutoInstallPolicy { 0 }
     private val runner = AutoInstallRunner({ background += it }, { main += it }, policy).apply { listeners += { changes++ } }
     private fun drain(q: ArrayDeque<() -> Unit>) { while (q.isNotEmpty()) q.removeFirst()() }
-    private fun job(bytes: Long, work: ((Int) -> Unit) -> Unit) = AutoInstallRunner.Job(bytes, work)
+    private fun job(bytes: Long, work: ((Int) -> Unit) -> Unit) = AutoInstallRunner.Job(bytes) { progress, _ -> work(progress) }
 
     @Test fun `progress covers all parts by size`() {
         val seen = ArrayList<Int?>()
@@ -117,6 +136,43 @@ class AutoInstallTest {
         assertFalse(reached)
         assertNull(runner.percent)
         assertNull(runner.problem)
+    }
+
+    @Test fun `cancel closes a waiting connection, but not on the main thread`() {
+        var closed = 0
+        lateinit var signal: CancelSignal
+        runner.start(listOf(AutoInstallRunner.Job(10) { _, s -> signal = s; s.onCancel { closed++ } }))
+        background.removeFirst()()
+        runner.cancel()
+        assertTrue(signal.isCancelled)
+        assertEquals(0, closed)
+        drain(background)
+        assertEquals(1, closed)
+        signal.onCancel { closed++ } // the next file connects after the cancel
+        assertEquals(2, closed)
+        signal.onCancel(null)
+    }
+
+    @Test fun `success forgets earlier interruptions`() {
+        var now = 0L
+        val policy = AutoInstallPolicy { now }
+        repeat(4) { policy.failed("interrupted") }
+        now += AutoInstallPolicy.LATER_MS
+        policy.succeeded()
+        policy.failed("interrupted")
+        now += 2 * 60_000
+        assertTrue(policy.mayStart)
+    }
+
+    @Test fun `errors in the middle of a file are not taken for a missing network`() {
+        assertEquals("interrupted", ModelManager.transferCode(java.net.SocketTimeoutException()))
+        assertEquals("interrupted", ModelManager.transferCode(java.io.EOFException()))
+        assertEquals("bad_checksum", ModelManager.transferCode(java.util.zip.ZipException()))
+        assertEquals("error", ModelManager.transferCode(IllegalStateException()))
+    }
+
+    @Test fun `the engine is reloaded also after a failed or cancelled pack`() {
+        assertTrue(source("model/AutoInstaller.kt").substringAfter("finally").substringBefore("}").contains("EngineProvider.reset()"))
     }
 
     @Test fun `a cancelled run cannot disturb the next one`() {

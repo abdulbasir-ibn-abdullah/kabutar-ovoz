@@ -7,10 +7,12 @@ import android.net.Uri
 import android.util.Log
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipException
 
 /**
  * Model fayllari: ilovaning shaxsiy papkasi `files/models/` (boshqa ilovalar ko'rmaydi, zaxiraga tushmaydi).
@@ -79,8 +81,8 @@ object ModelManager {
     fun deleteVoiceIfDamaged(ctx: Context): Boolean = store(ctx).deleteIfDamaged(ModelCatalog.VOICE_UZ)
 
     /** Background thread. Error codes as in [download]. */
-    fun downloadVoice(ctx: Context, progress: (Int) -> Unit) {
-        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VOICE_UZ), progress) }
+    fun downloadVoice(ctx: Context, signal: CancelSignal = CancelSignal(), progress: (Int) -> Unit) {
+        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VOICE_UZ), signal, progress) }
         progress(100)
     }
 
@@ -94,10 +96,10 @@ object ModelManager {
     /**
      * Serverdan yuklaydi (fon oqimida chaqiring): paket modeli + yetishmayotgan VAD va tinylid. progress(0..100).
      * Asosiy paket hali yo'q bo'lsa shu paket asosiy bo'ladi.
-     * Xato kodlari: http_<kod>, network, no_space, too_big, bad_checksum.
+     * Xato kodlari: http_<kod>, network (ulanmadi), interrupted (yarmida uzildi), no_space, io (disk), too_big, bad_checksum.
      */
-    fun download(ctx: Context, pack: ModelPack, progress: (Int) -> Unit) {
-        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), progress) }
+    fun download(ctx: Context, pack: ModelPack, signal: CancelSignal = CancelSignal(), progress: (Int) -> Unit) {
+        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), signal, progress) }
         if (installedPackOrNull(ctx) == null) select(ctx, pack)
         progress(100)
     }
@@ -110,7 +112,7 @@ object ModelManager {
     fun ensureLid(ctx: Context): Boolean = store(ctx).exclusive {
         if (hasLid(ctx)) return@exclusive true
         try {
-            downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID)) {}
+            downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID), CancelSignal()) {}
             Log.i(TAG, "model_download lid_ready")
             hasLid(ctx)
         } catch (e: Exception) {
@@ -119,7 +121,14 @@ object ModelManager {
         }
     }
 
-    private fun downloadFiles(ctx: Context, wanted: List<ModelFile>, progress: (Int) -> Unit) {
+    /** Reading failed after the server had answered. Disk errors have their own code already ([ModelStore]). */
+    internal fun transferCode(e: Exception): String = when (e) {
+        is ZipException -> "bad_checksum" // not our file at all; trying again soon would only cost data
+        is IOException -> "interrupted"
+        else -> "error"
+    }
+
+    private fun downloadFiles(ctx: Context, wanted: List<ModelFile>, signal: CancelSignal, progress: (Int) -> Unit) {
         val files = wanted.filter { !isPresent(ctx, it) }
         if (files.isNotEmpty()) store(ctx).requireSpace(files.sumOf { it.size })
         val total = files.sumOf { it.size }.coerceAtLeast(1)
@@ -134,6 +143,7 @@ object ModelManager {
                 instanceFollowRedirects = true
             }
             try {
+                signal.onCancel { conn.disconnect() } // wakes a connect or read that would wait up to 30 s
                 val code = try {
                     conn.responseCode
                 } catch (e: Exception) {
@@ -151,8 +161,9 @@ object ModelManager {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "model_download failed", e)
-                throw ModelException("network")
+                throw ModelException(transferCode(e))
             } finally {
+                signal.onCancel(null)
                 conn.disconnect()
             }
         }

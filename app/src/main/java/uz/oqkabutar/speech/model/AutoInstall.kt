@@ -35,15 +35,19 @@ object AutoInstallPlan {
 class AutoInstallPolicy(private val clock: () -> Long) {
     companion object {
         const val LATER_MS = 30 * 60_000L
+        private const val FIRST_PAUSE_MS = 2 * 60_000L
     }
 
-    var mayStart = true
-        private set
+    private var blocked = false
+    private var interruptions = 0
+    private var retryAt = Long.MIN_VALUE
+
+    val mayStart: Boolean get() = !blocked && clock() >= retryAt
     private var leftAt: Long? = null
 
     /** [fresh]: a new screen, not a return to it or a rotation. */
     fun opened(fresh: Boolean) {
-        if (fresh || leftAt?.let { clock() - it >= LATER_MS } == true) mayStart = true
+        if (fresh || leftAt?.let { clock() - it >= LATER_MS } == true) blocked = false
         leftAt = null
     }
 
@@ -52,12 +56,51 @@ class AutoInstallPolicy(private val clock: () -> Long) {
     }
 
     fun cancelled() {
-        mayStart = false
+        blocked = true
     }
 
-    /** Without a network nothing was used up, so the next return to the app may try again. */
+    fun succeeded() {
+        interruptions = 0
+    }
+
+    /**
+     * No connection (`network`) used nothing up, so the next return to the app may try again. A transfer that broke
+     * off (`interrupted`) starts its file from zero, so there is a growing pause first, also for a new session.
+     * Anything else (checksum, disk, server) waits for a new session.
+     */
     fun failed(code: String) {
-        if (code != "network") mayStart = false
+        when (code) {
+            "network" -> Unit
+            "interrupted" -> {
+                retryAt = clock() + (FIRST_PAUSE_MS shl minOf(interruptions, 4)).coerceAtMost(LATER_MS)
+                interruptions++
+            }
+            else -> blocked = true
+        }
+    }
+}
+
+/** Tells a download to stop, also when it is waiting for data: [onCancel] closes the connection. Any thread. */
+class CancelSignal {
+    private var action: (() -> Unit)? = null
+
+    @Volatile var isCancelled = false
+        private set
+
+    /** Replaces the earlier [action] (null: nothing to close). Runs it right now if already cancelled. */
+    fun onCancel(action: (() -> Unit)?) {
+        val late = synchronized(this) {
+            this.action = action
+            isCancelled
+        }
+        if (late) action?.invoke()
+    }
+
+    fun cancel() = synchronized(this) { isCancelled = true }
+
+    /** After [cancel]: closes the connection; may block, so not on the main thread. */
+    fun close() {
+        synchronized(this) { action }?.invoke()
     }
 }
 
@@ -67,12 +110,10 @@ class AutoInstallRunner(
     private val main: (() -> Unit) -> Unit,
     private val policy: AutoInstallPolicy,
 ) {
-    /** [work] gets its own progress callback (0..100), which throws once the run is cancelled. */
-    class Job(val bytes: Long, val work: (progress: (Int) -> Unit) -> Unit)
+    /** [work] gets its own progress callback (0..100), which throws once the run is cancelled, and the signal. */
+    class Job(val bytes: Long, val work: (progress: (Int) -> Unit, signal: CancelSignal) -> Unit)
 
-    private class Run { @Volatile var cancelled = false }
-
-    private var run: Run? = null
+    private var run: CancelSignal? = null
 
     /** 0..100 while running, otherwise null. */
     var percent: Int? = null
@@ -86,7 +127,7 @@ class AutoInstallRunner(
 
     fun start(jobs: List<Job>) {
         if (run != null || jobs.isEmpty()) return
-        val own = Run()
+        val own = CancelSignal()
         run = own
         set(0, null)
         background {
@@ -95,7 +136,7 @@ class AutoInstallRunner(
             main {
                 if (run === own) {
                     run = null
-                    if (code != null) policy.failed(code)
+                    if (code != null) policy.failed(code) else policy.succeeded()
                     set(null, code)
                 }
             }
@@ -107,26 +148,27 @@ class AutoInstallRunner(
         problem = null
     }
 
-    /** The screen changes at once; the download stops at its next block of data. */
+    /** The screen changes at once; closing the connection may take a moment and is not allowed on the main thread. */
     fun cancel() {
         val own = run ?: return
-        own.cancelled = true
+        own.cancel()
+        background { own.close() }
         run = null
         policy.cancelled()
         set(null, null)
     }
 
-    private fun work(own: Run, jobs: List<Job>) {
+    private fun work(own: CancelSignal, jobs: List<Job>) {
         val total = jobs.sumOf { it.bytes }.coerceAtLeast(1)
         var done = 0L
         for (job in jobs) {
             val report = { part: Int ->
-                if (own.cancelled) throw ModelManager.ModelException("cancelled")
+                if (own.isCancelled) throw ModelManager.ModelException("cancelled")
                 val all = ((done + job.bytes * part / 100) * 100 / total).toInt()
                 main { if (run === own) set(all, null) }
             }
             report(0)
-            job.work(report)
+            job.work(report, own)
             done += job.bytes
         }
     }

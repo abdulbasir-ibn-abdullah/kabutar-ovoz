@@ -58,15 +58,18 @@ object AutoInstaller {
         val parts = if (voiceFirst) missing.sortedByDescending { it.main == ModelCatalog.VOICE_UZ } else missing
         megabytes = AutoInstallPlan.megabytes(parts)
         Log.i(TAG, "auto_install start mb=$megabytes")
-        runner.start(parts.map { part -> AutoInstallRunner.Job(part.bytes) { progress -> install(app, part, progress) } })
+        runner.start(parts.map { part -> AutoInstallRunner.Job(part.bytes) { progress, signal -> install(app, part, progress, signal) } })
     }
 
-    private fun install(app: Context, part: InstallPart, progress: (Int) -> Unit) {
+    private fun install(app: Context, part: InstallPart, progress: (Int) -> Unit, signal: CancelSignal) {
         if (part.main == ModelCatalog.VOICE_UZ) {
-            ModelManager.downloadVoice(app, progress)
+            ModelManager.downloadVoice(app, signal, progress)
         } else {
-            ModelManager.download(app, ModelCatalog.UZ, progress)
-            EngineProvider.reset() // the engine looks for the new files; a client app finds them ready
+            try {
+                ModelManager.download(app, ModelCatalog.UZ, signal, progress)
+            } finally {
+                EngineProvider.reset() // also after a failure or cancel: some of the files may be new
+            }
         }
     }
 }

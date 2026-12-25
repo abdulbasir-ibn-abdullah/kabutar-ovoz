@@ -192,6 +192,7 @@ class TtsActivity : Activity() {
 
     private fun reason(code: String): String = when (code) {
         "network" -> getString(R.string.tts_no_network)
+        "interrupted" -> getString(R.string.tts_interrupted)
         "no_space" -> getString(R.string.tts_no_space)
         "unknown_file", "too_big" -> getString(R.string.tts_unknown_file)
         else -> code
