@@ -31,8 +31,11 @@ object AutoInstaller {
     private var megabytes = 0
     private var content: InstallContent? = null
 
+    /** The running download includes recognition files, not only the voice. */
+    val bringsSpeech: Boolean get() = isRunning && content?.speech == true
+
     /** The running download includes the voice, not only recognition files. */
-    val bringsVoice: Boolean get() = isRunning && content != InstallContent.SPEECH
+    val bringsVoice: Boolean get() = isRunning && content?.voice == true
 
     /** "Downloading Uzbek: ... (98 MB)... 40%", naming only what this run contains. */
     fun progressText(ctx: Context): String {

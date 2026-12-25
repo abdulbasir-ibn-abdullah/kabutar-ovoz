@@ -165,7 +165,7 @@ class MainActivity : Activity() {
     }
 
     /** Hali birorta til yo'q, lekin o'zbekchasi yuklanyapti: til so'rash shart emas. */
-    private fun waitingForUzbek() = AutoInstaller.isRunning && ModelManager.installedPack(this) == null
+    private fun waitingForUzbek() = AutoInstaller.bringsSpeech && ModelManager.installedPack(this) == null
 
     /** Modellarni fonda oldindan yuklaydi — birinchi "Gapirish" kutib qolmasin. */
     private fun preload() {
@@ -550,7 +550,7 @@ class MainActivity : Activity() {
         val packs = ModelManager.installedPacks(this)
         statusView.text = when {
             !TinyAsrNative.available -> getString(R.string.status_idle, EngineProvider.describe(applicationContext))
-            packs.isEmpty() -> getString(if (AutoInstaller.isRunning) R.string.auto_wait else R.string.status_no_model)
+            packs.isEmpty() -> getString(if (waitingForUzbek()) R.string.auto_wait else R.string.status_no_model)
             else -> getString(R.string.status_ready, packs.joinToString(" + ") { packLabel(it) })
         }
     }

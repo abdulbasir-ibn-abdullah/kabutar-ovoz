@@ -7,7 +7,7 @@ data class InstallPart(val main: ModelFile, val files: List<ModelFile>) {
     val bytes: Long get() = files.sumOf { it.download }
 }
 
-enum class InstallContent { SPEECH, VOICE, BOTH }
+enum class InstallContent(val speech: Boolean, val voice: Boolean) { SPEECH(true, false), VOICE(false, true), BOTH(true, true) }
 
 /** What Uzbek still needs on this phone. */
 object AutoInstallPlan {

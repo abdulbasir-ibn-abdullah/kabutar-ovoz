@@ -61,6 +61,18 @@ class AutoInstallTest {
         assertTrue(source("tts/TtsActivity.kt").substringAfter("fun voiceIsComing()").substringBefore("\n").contains("bringsVoice"))
     }
 
+    @Test fun `a voice-only run does not promise speech recognition`() {
+        assertEquals(listOf(true, false, true), InstallContent.entries.map { it.speech })
+        assertEquals(listOf(false, true, true), InstallContent.entries.map { it.voice })
+        // The main screen: the status line, the Speak button and "open models" all ask for a run that brings speech.
+        val main = source("MainActivity.kt")
+        assertFalse(main.contains("AutoInstaller.isRunning"))
+        assertTrue(main.substringAfter("fun waitingForUzbek()").substringBefore("\n").contains("AutoInstaller.bringsSpeech"))
+        assertTrue(main.substringAfter("fun onMicPressed()").substringBefore("hasMicPermission").contains("!waitingForUzbek()) showModelDialog()"))
+        assertTrue(main.substringAfter("fun openModelsIfAsked(").substringBefore("\n    }").contains("!waitingForUzbek()"))
+        assertTrue(main.substringAfter("fun showIdle()").substringBefore("\n    }").contains("if (waitingForUzbek()) R.string.auto_wait"))
+    }
+
     @Test fun `the size shown is the real transfer size`() {
         assertEquals(98, AutoInstallPlan.megabytes(plan()))
         for (f in ModelCatalog.ALL_FILES) assertTrue(f.name, f.download in 1..f.size)
