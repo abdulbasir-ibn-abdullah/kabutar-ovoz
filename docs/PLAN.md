@@ -20,7 +20,11 @@ Stages (each ends with a review and a note in `DONE.md`):
 
 6. **[CODE DONE, not released, not run on a phone]** **Automatic Uzbek download** when the app is opened, see
    `MODELS.md`. Phone test: first open on Wi-Fi and mobile data, cancel, no network, leaving the app or switching the
-   screen off during the download, delete and reopen, opening from Kabutar.
+   screen off during the download, delete and reopen, opening from Kabutar. Known limits:
+   - a cancel and the pause before a retry are kept in memory only, so they are lost when the process dies and the next
+     opening may start the download again (a deliberate deletion is stored and stays);
+   - two copies of the read-aloud screen at once (split screen, or opened from two apps): only the newest one gets
+     updates, the older copy stops updating until it is opened again.
 
 Verify on device: the live-stream watchdog (`StreamWatchdog`) ends a session whose blocked pipe read does not wake
 when another thread closes the `ParcelFileDescriptor`.
