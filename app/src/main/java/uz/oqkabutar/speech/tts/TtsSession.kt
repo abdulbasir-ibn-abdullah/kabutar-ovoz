@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import kotlin.concurrent.thread
@@ -41,7 +42,25 @@ object TtsSession {
     var problem: Problem? = null
         private set
 
-    var onChange: (() -> Unit)? = null
+    private val screen = ScreenSlot()
+
+    /** From onStart. A reading that another copy of the screen started ends: its sound belongs to that copy. */
+    fun attach(onChange: () -> Unit) {
+        if (screen.attach(onChange)) stop()
+        keepEngine()
+    }
+
+    /** From onStop. Does nothing if a newer copy of the screen has taken over. */
+    fun detach(onChange: () -> Unit) {
+        if (!screen.detach(onChange)) return
+        stop()
+        releaseEngineLater()
+    }
+
+    /** The screen was closed for good. */
+    fun closed() {
+        if (screen.isEmpty) releaseEngine()
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var speaker: TtsSpeaker? = null
@@ -50,7 +69,7 @@ object TtsSession {
     private fun set(next: State, failure: Problem? = null) {
         state = next
         problem = failure
-        onChange?.invoke()
+        screen.notifyOwner()
     }
 
     // --- Voice file ---
@@ -98,6 +117,10 @@ object TtsSession {
         speaker = run
         // The user pressed Play here, so a client app that is reading goes silent.
         turn = TtsFloor.take { main.post { if (speaker === run) stop() } }
+        if (EngineLease.isHeld) { // a recording began just now; it interrupts only turns taken before it
+            stop()
+            return
+        }
         set(State.Preparing)
         TtsEngine.worker.execute {
             val code = TtsJob.run(app, run, sentences) { main.post { if (speaker === run) set(State.Speaking) } }

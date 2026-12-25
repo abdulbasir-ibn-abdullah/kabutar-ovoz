@@ -32,4 +32,5 @@
     <string name="tts_audio_busy">Another app is using the sound right now (a call, for example). Try again later.</string>
     <string name="tts_voice_damaged">The voice file is damaged and was deleted. Install the voice again.</string>
     <string name="tts_voice_not_loaded">The voice file is fine, but the voice could not be loaded. Close other apps and try again.</string>
+    <string name="tts_recording">Speech is being recorded right now. Stop it first, then listen.</string>
 </resources>

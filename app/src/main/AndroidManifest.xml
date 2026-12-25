@@ -35,6 +35,7 @@
             android:name=".tts.TtsActivity"
             android:exported="true"
             android:label="@string/tts_title"
+            android:launchMode="singleTop"
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize">
             <!-- A client app opens this screen when the voice is not installed (docs/PROTOCOL.md). -->

@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import uz.oqkabutar.speech.R
+import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.model.AutoInstaller
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
@@ -49,8 +50,10 @@ class TtsActivity : Activity() {
 
     private val focus by lazy { AudioFocus(this) { TtsSession.stop() } }
     private var hasFocus = false
+    private var voiceDialog: AlertDialog? = null
     private var fresh = false // opened anew, not rotated or returned to
     private val onInstallChange: () -> Unit = { render() }
+    private val onSessionChange: () -> Unit = { render() }
 
     /** Headphones pulled out or Bluetooth lost: do not continue aloud through the loudspeaker. */
     private val noisyReceiver = object : BroadcastReceiver() {
@@ -83,10 +86,21 @@ class TtsActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        TtsSession.onChange = ::render
-        TtsSession.keepEngine()
+        TtsSession.attach(onSessionChange)
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisyReceiver, filter, RECEIVER_NOT_EXPORTED) else registerReceiver(noisyReceiver, filter)
+        openedOrReturned()
+    }
+
+    /** singleTop: the client asked again while this screen was on top. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        fresh = true
+        openedOrReturned()
+    }
+
+    private fun openedOrReturned() {
         val opened = fresh
         fresh = false
         val fromClient = intent?.action == ACTION_VOICE
@@ -100,10 +114,8 @@ class TtsActivity : Activity() {
         super.onStop()
         AutoInstaller.left(onInstallChange)
         unregisterReceiver(noisyReceiver)
-        TtsSession.onChange = null
-        TtsSession.stop()
+        TtsSession.detach(onSessionChange)
         dropFocus()
-        TtsSession.releaseEngineLater()
     }
 
     override fun onTrimMemory(level: Int) {
@@ -113,7 +125,7 @@ class TtsActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) TtsSession.releaseEngine()
+        if (isFinishing) TtsSession.closed()
     }
 
     override fun onNavigateUp(): Boolean {
@@ -132,6 +144,10 @@ class TtsActivity : Activity() {
     private fun play() {
         if (!ModelManager.hasVoice(this)) {
             showVoiceDialog()
+            return
+        }
+        if (EngineLease.isHeld) { // the microphone (keyboard, client app) would hear the voice
+            toast(getString(R.string.tts_recording))
             return
         }
         val sentences = TtsText.chunks(editor.text.toString())
@@ -209,7 +225,8 @@ class TtsActivity : Activity() {
             val items = arrayOf(getString(R.string.tts_download, VOICE_MB), getString(R.string.tts_from_file))
             builder.setItems(items) { _, which -> if (which == 0) TtsSession.download(this) else pickFile() }
         }
-        builder.show()
+        voiceDialog?.dismiss() // asked again while it is open
+        voiceDialog = builder.show()
     }
 
     /** Who made the voice, with working links (required by CC BY 4.0). */
