@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 kabutar-ovoz contributors
+package uz.oqkabutar.speech.model
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import uz.oqkabutar.speech.engine.EngineProvider
+import uz.oqkabutar.speech.engine.TinyAsrNative
+import uz.oqkabutar.speech.tts.TtsNative
+import kotlin.concurrent.thread
+
+/**
+ * Gets Uzbek ready without the user having to look for a button: opening the app downloads the missing recognition
+ * pack and voice, on any network and without a question (owner's decision, 2026-12-25). Progress and cancel are shown
+ * on the screen. Finished files stay, so a retry continues with the rest. Main thread only.
+ */
+object AutoInstaller {
+    private const val TAG = "KabutarSpeech"
+    private val handler = Handler(Looper.getMainLooper())
+    private val policy = AutoInstallPolicy { SystemClock.elapsedRealtime() }
+    private val runner = AutoInstallRunner({ work -> thread(name = "speech-auto-install") { work() } }, { handler.post(it) }, policy)
+
+    val percent: Int? get() = runner.percent
+    val problem: String? get() = runner.problem
+    val isRunning: Boolean get() = percent != null
+
+    /** Size of the current or last run. */
+    var megabytes = 0
+        private set
+
+    /** From onStart. [mayStart] false: only watch a running download. [voiceFirst]: the user came for the voice. */
+    fun opened(ctx: Context, fresh: Boolean, onChange: () -> Unit, mayStart: Boolean = true, voiceFirst: Boolean = false) {
+        policy.opened(fresh)
+        val app = ctx.applicationContext
+        if (!isRunning) {
+            val missing = missing(app)
+            if (missing.isEmpty()) runner.forgetProblem() else if (mayStart && policy.mayStart) start(app, missing, voiceFirst)
+        }
+        runner.listeners += onChange
+    }
+
+    /** From onStop. The download goes on for as long as Android lets the process live. */
+    fun left(onChange: () -> Unit) {
+        runner.listeners -= onChange
+        policy.left()
+    }
+
+    fun cancel() = runner.cancel()
+
+    private fun missing(app: Context) = AutoInstallPlan.missing(
+        TinyAsrNative.available, TtsNative.available, { ModelManager.isPresent(app, it) }, { ModelManager.isRemoved(app, it) },
+    )
+
+    private fun start(app: Context, missing: List<InstallPart>, voiceFirst: Boolean) {
+        val parts = if (voiceFirst) missing.sortedByDescending { it.main == ModelCatalog.VOICE_UZ } else missing
+        megabytes = AutoInstallPlan.megabytes(parts)
+        Log.i(TAG, "auto_install start mb=$megabytes")
+        runner.start(parts.map { part -> AutoInstallRunner.Job(part.bytes) { progress -> install(app, part, progress) } })
+    }
+
+    private fun install(app: Context, part: InstallPart, progress: (Int) -> Unit) {
+        if (part.main == ModelCatalog.VOICE_UZ) {
+            ModelManager.downloadVoice(app, progress)
+        } else {
+            ModelManager.download(app, ModelCatalog.UZ, progress)
+            EngineProvider.reset() // the engine looks for the new files; a client app finds them ready
+        }
+    }
+}
