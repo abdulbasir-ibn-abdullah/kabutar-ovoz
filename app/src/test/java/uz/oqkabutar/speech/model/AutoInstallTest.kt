@@ -121,7 +121,7 @@ class AutoInstallTest {
     @Test fun `every screen of the app is counted, start and stop`() {
         val screens = File(app, "src/main/java/uz/oqkabutar/speech").walk().filter { it.extension == "kt" }
             .map { it.name to it.readText() }.filter { Regex(""": Activity\(\)""").containsMatchIn(it.second) }.toList()
-        assertEquals(4, screens.size)
+        assertEquals(5, screens.size)
         for ((name, src) in screens) {
             fun body(f: String) = src.substringAfter("override fun $f() {", "").substringBefore("\n    }")
             assertTrue(name, body("onStart").contains("AutoInstaller.screenStarted()"))

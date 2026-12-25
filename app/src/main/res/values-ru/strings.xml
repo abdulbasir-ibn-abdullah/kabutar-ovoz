@@ -14,12 +14,10 @@
     <string name="status_mic_error">Не удалось открыть микрофон</string>
     <string name="status_no_permission">Нет доступа к микрофону</string>
     <string name="model_button">Языковая модель</string>
-    <string name="model_title">На каком языке говорите? Модель скачивается один раз</string>
     <string name="model_item">%1$s (~%2$d МБ)</string>
     <string name="model_uz">Узбекский</string>
     <string name="model_en_ru">Русский / английский</string>
     <string name="model_from_file">Установить из файла (тест)</string>
-    <string name="model_later">Позже</string>
     <string name="model_downloading">Загрузка модели… %1$d%%</string>
     <string name="model_importing">Проверка файла…</string>
     <string name="model_failed">Модель не установлена: %1$s</string>
@@ -54,8 +52,6 @@
     <string name="ui_lang_en">English</string>
     <string name="mic_voice">Стандартный (распознавание речи)</string>
     <string name="mic_raw">MIC (на некоторых телефонах громче)</string>
-    <string name="pack_installed">%1$s — установлена (удалить)</string>
-    <string name="pack_download">%1$s — скачать (~%2$d МБ)</string>
     <string name="delete_confirm">Удалить модель «%1$s»?</string>
     <string name="delete">Удалить</string>
     <string name="cancel">Отмена</string>
@@ -64,4 +60,19 @@
     <string name="auto_downloading_speech">Загружается распознавание узбекской речи (%1$d МБ)… %2$d%%</string>
     <string name="auto_downloading_voice">Загружается узбекский голос (%1$d МБ)… %2$d%%</string>
     <string name="auto_wait">Загружается узбекский язык. Говорить можно будет сразу после загрузки.</string>
+    <!-- Language window -->
+    <string name="languages_note">Только распознавание речи. Чтение вслух — только на узбекском. Модели скачиваются из репозитория разработчика на GitHub (TinyASR, GPL-3.0).</string>
+    <string name="languages_auto">Автоматически: узбекский, русский, английский</string>
+    <string name="languages_auto_sub">Определяется после каждой паузы по моделям на телефоне</string>
+    <string name="languages_selected">Выбран: %1$s · %2$d МБ</string>
+    <string name="languages_in_use">Используется в авторежиме · %1$d МБ</string>
+    <string name="languages_downloaded">Скачан, не выбран · %1$d МБ</string>
+    <string name="languages_available">Скачать · %1$d МБ</string>
+    <string name="languages_downloading">%1$s: загрузка… %2$d%%</string>
+    <string name="languages_download_confirm">Скачать %1$s (%2$d МБ) с GitHub?</string>
+    <string name="languages_download">Скачать</string>
+    <string name="languages_use">Использовать: %1$s</string>
+    <string name="languages_missing">Скачать недостающие файлы определения языка</string>
+    <string name="languages_busy">Идёт другая загрузка</string>
+    <string name="languages_using_auto">Включён авторежим</string>
 </resources>

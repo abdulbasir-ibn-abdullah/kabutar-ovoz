@@ -84,7 +84,7 @@ class VoiceSetupActivity : Activity() {
         step(R.id.setup_select_state, selected)
         step(R.id.setup_mic_state, hasMic())
         if (micBlocked && !hasMic()) findViewById<TextView>(R.id.setup_mic_state).setText(R.string.ime_mic_blocked)
-        step(R.id.setup_model_state, ModelManager.installedPack(this) != null)
+        step(R.id.setup_model_state, ModelManager.appReady(this))
     }
 
     private fun step(id: Int, done: Boolean) {

@@ -6,6 +6,7 @@ import android.content.Context
 import android.util.Log
 import uz.oqkabutar.speech.engine.ModelHub
 import uz.oqkabutar.speech.engine.TinyAsrNative
+import uz.oqkabutar.speech.model.LanguageChoice
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
@@ -28,7 +29,7 @@ private class NativeDecoder(private var session: Long) : StreamDecoder {
  * Native qismlarni [LiveRecognizer]ga ulaydi: qaysi til qaysi modelda (o'rnatilgan paketlar + o'zbek yozuvi
  * sozlamasi), sessiya ochish va tinylid. Hammasi ModelHub.worker oqimida chaqiriladi.
  */
-class NativeLive(private val ctx: Context, scriptOverride: String? = null) {
+class NativeLive(private val ctx: Context, scriptOverride: String? = null, private val fixed: LanguageChoice? = null) {
     private val app = ctx.applicationContext
 
     /** O'zbek yozuvi: Kabutar so'rovida berilgan bo'lsa shu, aks holda ilova sozlamasi. */
@@ -66,7 +67,7 @@ class NativeLive(private val ctx: Context, scriptOverride: String? = null) {
 
     /** tinylid o'rnatilmagan bo'lsa null — til avtomatik aniqlanmaydi (bitta til). */
     val detector: LanguageDetector? = run {
-        if (ModelHub.lidHandle(app) == 0L) return@run null
+        if (fixed != null || ModelHub.lidHandle(app) == 0L) return@run null
         val codes = ModelHub.lidLanguages()
         LanguageDetector { pcm, n ->
             val h = ModelHub.lidHandle(app)
@@ -93,6 +94,13 @@ class NativeLive(private val ctx: Context, scriptOverride: String? = null) {
         ModelHub.langsOf(handle).firstOrNull { it.equals(wanted, ignoreCase = true) }
 
     private fun resolve(lang: String): LangTarget? {
+        // A language fixed by the user: only that one, with its own pack.
+        if (fixed != null) {
+            val pack = ModelCatalog.pack(fixed.packId)?.takeIf { lang == fixed.code && ModelManager.isInstalled(app, it) } ?: return null
+            val h = ModelHub.asrHandle(app, pack)
+            val code = if (h == 0L) null else modelLang(h, fixed.code)
+            return code?.let { LangTarget(lang, pack.id, it) }
+        }
         // Til -> afzal ko'rilgan paketlar tartibi.
         val order = when (lang) {
             "uz" -> listOf(ModelCatalog.UZ)

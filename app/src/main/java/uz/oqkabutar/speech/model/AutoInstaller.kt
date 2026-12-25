@@ -25,6 +25,7 @@ object AutoInstaller {
     private val runner = AutoInstallRunner({ work -> thread(name = "speech-auto-install") { work() } }, { handler.post(it) }, policy)
 
     val percent: Int? get() = runner.percent
+    val listeners: MutableSet<() -> Unit> get() = runner.listeners
     val problem: String? get() = runner.problem
     val isRunning: Boolean get() = percent != null
 
