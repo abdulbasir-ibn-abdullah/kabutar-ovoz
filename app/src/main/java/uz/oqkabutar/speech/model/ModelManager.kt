@@ -25,6 +25,8 @@ object ModelManager {
     private const val KEY_PACK = "pack"
     private const val KEY_REMOVED = "removed_" // + file name: deleted by the user, never downloaded by itself
 
+    private const val KEY_CHOICE = "choice"
+
     class ModelException(val code: String) : Exception(code)
 
     @Volatile private var opened: ModelStore? = null
@@ -51,6 +53,16 @@ object ModelManager {
 
     /** Paket ishlatishga tayyormi (model + VAD fayllari to'liq). */
     fun isInstalled(ctx: Context, pack: ModelPack): Boolean = isPresent(ctx, pack.asr) && isPresent(ctx, ModelCatalog.VAD)
+
+    /** The language fixed in the language window, or null (automatic). Never used for client apps. */
+    fun choice(ctx: Context): LanguageChoice? = LanguageChoice.parse(prefs(ctx).getString(KEY_CHOICE, null))
+        ?.takeIf { c -> ModelCatalog.pack(c.packId)?.let { isInstalled(ctx, it) } == true }
+
+    fun setChoice(ctx: Context, choice: LanguageChoice?) =
+        prefs(ctx).edit().apply { if (choice == null) remove(KEY_CHOICE) else putString(KEY_CHOICE, choice.encode()) }.apply()
+
+    /** Can the app's own screen and keyboard recognize anything? */
+    fun appReady(ctx: Context): Boolean = choice(ctx) != null || installedPack(ctx) != null
 
     /** O'rnatilgan hamma paketlar (jonli rejim tilga qarab ulardan tanlaydi). */
     fun installedPacks(ctx: Context): List<ModelPack> = ModelCatalog.PACKS.filter { isInstalled(ctx, it) }
@@ -91,16 +103,18 @@ object ModelManager {
         setRemoved(ctx, pack.asr, true)
         File(dir(ctx), pack.asr.name).delete()
         if (prefs(ctx).getString(KEY_PACK, null) == pack.id) prefs(ctx).edit().remove(KEY_PACK).apply()
+        if (LanguageChoice.parse(prefs(ctx).getString(KEY_CHOICE, null))?.packId == pack.id) setChoice(ctx, null)
     }
 
     /**
-     * Serverdan yuklaydi (fon oqimida chaqiring): paket modeli + yetishmayotgan VAD va tinylid. progress(0..100).
+     * TinyASR repozitoriysidan yuklaydi (fon oqimida chaqiring): paket modeli + yetishmayotgan VAD (ichki paketlarda
+     * tinylid ham). progress(0..100).
      * Asosiy paket hali yo'q bo'lsa shu paket asosiy bo'ladi.
      * Xato kodlari: http_<kod>, network (ulanmadi), interrupted (yarmida uzildi), no_space, io (disk), too_big, bad_checksum.
      */
     fun download(ctx: Context, pack: ModelPack, signal: CancelSignal = CancelSignal(), progress: (Int) -> Unit) {
-        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), signal, progress) }
-        if (installedPackOrNull(ctx) == null) select(ctx, pack)
+        store(ctx).exclusive { downloadFiles(ctx, LanguageChoice.filesFor(pack), signal, progress) }
+        if (pack in ModelCatalog.PACKS && installedPackOrNull(ctx) == null) select(ctx, pack)
         progress(100)
     }
 
