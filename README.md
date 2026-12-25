@@ -9,7 +9,7 @@ used once, to download language models.
 - **Voice keyboard:** speak into any app's text field; a "Keyboard" button brings your usual keyboard back (there is
   no letter layout). Turn it on in Settings → Voice keyboard. Recording is off in password fields.
 - **Read text aloud (Uzbek):** a separate screen speaks typed or pasted text with a [Piper](https://github.com/OHF-Voice/piper1-gpl)
-  voice, on the device. Off until the user downloads the voice (58 MB).
+  voice, on the device. The voice (58 MB) is downloaded with the Uzbek model.
 - **Service for other apps:** an AIDL service (`ISpeechService`) lets other apps send audio and receive text. The full
   contract is in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). Only trusted callers are served: a certificate allowlist
   ("Trust list v1") is checked on every call.
@@ -57,7 +57,7 @@ modelini bir marta yuklash uchun.
   sertifikat ruxsat ro'yxati bo'yicha tekshiriladi (`docs/PROTOCOL.md`, "Trust list v1").
 - **Dvigatel:** [TinyASR](https://github.com/dkaraush/tinyasr) (GPL-3.0; `uz` modeli: en, uz-Latn, uz-Latin-Russian,
   uz-Cyrl). Native kutubxona yig'ilmagan build — **STUB** (doim sinov matni, `[STUB] ...`).
-- **Model:** birinchi ishga tushishda til so'raladi va `ModelCatalog.MODEL_BASE_URL` dan bir marta yuklanadi
+- **Model:** o'zbekcha model va ovoz ilova ochilganda o'zi (~98 MB, bekor qilish mumkin), boshqa tillar sozlamalardan; `ModelCatalog.MODEL_BASE_URL` dan bir marta yuklanadi
   (sha256 tekshiruvi): o'zbek paketi ~39 MB (model + VAD + tinylid), rus/ingliz paketi ~33 MB (ixtiyoriy).
   Joylashuv va o'z serveringizda joylash — `docs/MODELS.md`. Zaxira — "Fayldan o'rnatish".
 

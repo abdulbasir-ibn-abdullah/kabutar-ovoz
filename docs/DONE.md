@@ -72,3 +72,14 @@ Signed APK and AAB built by CI, published, served from the site. On an A25 with 
   (`{"focus":"client"}`) because Android 15+ can refuse it to a bound service.
 - `TtsActivity` is exported with the action `uz.oqkabutar.speech.action.VOICE`, so a client can offer the voice download.
 - JVM tests only (session rules, wire format, documented codes). NOT run on a phone, no real Binder call was made.
+
+## Automatic Uzbek download (2026-12-25, not released)
+- Opening the app, or the read-aloud screen from a client app, downloads the missing Uzbek recognition pack (VAD and
+  language id included) and voice, about 98 MB, on any network and without a question (owner's decision). The first-run
+  language dialog is gone; Settings -> Language models is unchanged. Rules: `MODELS.md`; code: `model/AutoInstall*.kt`.
+- Total size, progress and cancel on both screens. No new permission. sha256 check and atomic install are the old ones.
+- Deleting a pack or the voice is now remembered. Deletions made with 0.2.0 or older were not recorded, so after the
+  update those files are downloaded once more.
+- There is no foreground service: if Android ends the process in the background, the file in progress starts over at the
+  next open; finished files stay.
+- JVM tests only (what is missing, when it may start, progress, cancel, failure). NOT run on a phone.

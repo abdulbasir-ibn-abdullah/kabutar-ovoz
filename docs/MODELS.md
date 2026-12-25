@@ -1,7 +1,14 @@
 # Model hosting
 
-The app downloads its speech recognition models once, on first use (language choice), and verifies every file with SHA-256 after
-decompression. Nothing else needs the network.
+The app downloads its models once and verifies every file with SHA-256 after decompression. Nothing else needs the network.
+
+**Uzbek comes by itself (owner's decision, 2026-12-25):** opening the app (or its read-aloud screen from a client app)
+downloads whatever is missing of the Uzbek recognition pack (with VAD and language identification) and the Uzbek voice,
+about 98 MB in total, on any network and without asking. The screen shows the size, the progress and a cancel button.
+Parts whose native engine is not in the build are skipped. A cancelled download does not restart until the app is
+opened anew (or after 30 minutes away); without a network the next return to the app tries again; finished files are
+kept. A pack or voice that the user deleted is not downloaded again until the user installs it by hand. Other
+languages: Settings -> Language models. The sizes shown are `ModelFile.download` (the .gz on the host); update them with the files.
 
 Base URL (a **build-time constant**, `ModelCatalog.MODEL_BASE_URL`; forks may change it and host their own copy):
 
@@ -27,7 +34,7 @@ Base URL: `ModelCatalog.VOICE_BASE_URL`:
 |---|---|---|
 | `uz_UZ-cv30fd02-medium.onnx.gz` | Uzbek Piper voice, 63,221,984 bytes (58 MB compressed) | `17f58be9ccfdb33330a7cee6ebb4729458779f62fe030f8d1147f6135ba65e27` |
 
-It is downloaded only when the user asks for it on the text-to-speech screen. Host exactly two files: this one and
+It is downloaded together with the Uzbek pack, or by hand on the text-to-speech screen. Host exactly two files: this one and
 `MODEL_CARD.txt` (the app does not read it, but it carries the required CC BY 4.0 attribution). The voice
 config (`.onnx.json`) and the espeak-ng pronunciation data are inside the APK, because they must match the app's native
 library. Prepare the file with `bash tools/pack_voice.sh <uz_UZ-cv30fd02-medium.onnx> <target-dir>` (checks the sha256,

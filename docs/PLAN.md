@@ -18,6 +18,10 @@ Stages (each ends with a review and a note in `DONE.md`):
        unplugged headphones, killing or unbinding the client, dictation during reading, opening the voice screen from
        the client, R8 release build.
 
+6. **[CODE DONE, not released, not run on a phone]** **Automatic Uzbek download** when the app is opened, see
+   `MODELS.md`. Phone test: first open on Wi-Fi and mobile data, cancel, no network, leaving the app or switching the
+   screen off during the download, delete and reopen, opening from Kabutar.
+
 Verify on device: the live-stream watchdog (`StreamWatchdog`) ends a session whose blocked pipe read does not wake
 when another thread closes the `ParcelFileDescriptor`.
 
