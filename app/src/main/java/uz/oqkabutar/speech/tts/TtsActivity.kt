@@ -2,7 +2,6 @@
 // Copyright (C) 2026 kabutar-ovoz contributors
 package uz.oqkabutar.speech.tts
 
-import android.annotation.TargetApi
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
@@ -10,7 +9,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -35,10 +33,12 @@ import uz.oqkabutar.speech.ui.SystemInsets
  * asks to download the voice. Reading stops when the screen is left.
  */
 class TtsActivity : Activity() {
-    private companion object {
-        const val REQ_IMPORT = 1
-        const val MAX_TEXT = 10_000 // keeps the saved screen state well under Android's 1 MB limit
-        val VOICE_MB = (ModelCatalog.VOICE_UZ.size / 1_000_000).toInt()
+    companion object {
+        /** Lets a client app open this screen to install the voice (docs/PROTOCOL.md). Nothing else in the intent is read. */
+        const val ACTION_VOICE = "uz.oqkabutar.speech.action.VOICE"
+        private const val REQ_IMPORT = 1
+        private const val MAX_TEXT = 10_000 // keeps the saved screen state well under Android's 1 MB limit
+        private val VOICE_MB = (ModelCatalog.VOICE_UZ.size / 1_000_000).toInt()
     }
 
     private lateinit var status: TextView
@@ -46,11 +46,8 @@ class TtsActivity : Activity() {
     private lateinit var playButton: Button
     private lateinit var voiceButton: Button
 
-    private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private val focus by lazy { AudioFocus(this) { TtsSession.stop() } }
     private var hasFocus = false
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (TtsRules.stopsOnFocus(change)) TtsSession.stop()
-    }
 
     /** Headphones pulled out or Bluetooth lost: do not continue aloud through the loudspeaker. */
     private val noisyReceiver = object : BroadcastReceiver() {
@@ -75,6 +72,7 @@ class TtsActivity : Activity() {
         voiceButton.setOnClickListener { showVoiceDialog() }
         findViewById<Button>(R.id.tts_paste).setOnClickListener { paste() }
         findViewById<Button>(R.id.tts_clear).setOnClickListener { editor.setText("") }
+        if (savedInstanceState == null && intent?.action == ACTION_VOICE && !ModelManager.hasVoice(this)) showVoiceDialog()
     }
 
     override fun onStart() {
@@ -129,7 +127,7 @@ class TtsActivity : Activity() {
             return
         }
         TtsRules.playIfGranted(
-            requestFocus(),
+            focus.request(),
             play = {
                 hasFocus = true
                 TtsSession.speak(this, sentences)
@@ -138,29 +136,10 @@ class TtsActivity : Activity() {
         )
     }
 
-    private fun requestFocus(): Int {
-        if (Build.VERSION.SDK_INT >= 26) return audio.requestAudioFocus(focusRequest())
-        @Suppress("DEPRECATION")
-        return audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-    }
-
-    /** Requests with the same listener are the same request for the system, so none has to be kept. */
-    @TargetApi(26)
-    private fun focusRequest() = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        .setAudioAttributes(AudioTrackSink.ATTRIBUTES)
-        .setWillPauseWhenDucked(true) // otherwise Android lowers the volume itself and does not tell us
-        .setOnAudioFocusChangeListener(focusListener)
-        .build()
-
     private fun dropFocus() {
         if (!hasFocus) return
         hasFocus = false
-        if (Build.VERSION.SDK_INT >= 26) {
-            audio.abandonAudioFocusRequest(focusRequest())
-        } else {
-            @Suppress("DEPRECATION")
-            audio.abandonAudioFocus(focusListener)
-        }
+        focus.drop()
     }
 
     private fun render() {
