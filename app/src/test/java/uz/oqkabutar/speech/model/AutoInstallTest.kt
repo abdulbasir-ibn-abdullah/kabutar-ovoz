@@ -17,7 +17,7 @@ class AutoInstallTest {
     private val none = emptySet<ModelFile>()
 
     private fun plan(present: Set<ModelFile> = none, removed: Set<ModelFile> = none, asr: Boolean = true, tts: Boolean = true) =
-        AutoInstallPlan.missing(asr, tts, { it in present }, { it in removed })
+        AutoInstallPlan.missing({ asr }, { tts }, { it in present }, { it in removed })
 
     // --- What is missing ---
 
@@ -46,6 +46,21 @@ class AutoInstallTest {
         assertTrue(plan(asr = false, tts = false).isEmpty())
     }
 
+    @Test fun `native libraries are loaded only when a file is really missing`() {
+        val unused = { error("must not load the library") }
+        assertTrue(AutoInstallPlan.missing(unused, unused, { true }, { false }).isEmpty())
+        assertTrue(AutoInstallPlan.missing(unused, unused, { false }, { true }).isEmpty())
+    }
+
+    @Test fun `the run says what it contains`() {
+        assertEquals(InstallContent.BOTH, AutoInstallPlan.content(plan()))
+        assertEquals(InstallContent.SPEECH, AutoInstallPlan.content(plan(removed = setOf(VOICE_UZ))))
+        assertEquals(InstallContent.VOICE, AutoInstallPlan.content(plan(removed = setOf(UZ.asr))))
+        assertNull(AutoInstallPlan.content(emptyList()))
+        // The voice screen offers cancel only for a run that brings the voice.
+        assertTrue(source("tts/TtsActivity.kt").substringAfter("fun voiceIsComing()").substringBefore("\n").contains("bringsVoice"))
+    }
+
     @Test fun `the size shown is the real transfer size`() {
         assertEquals(98, AutoInstallPlan.megabytes(plan()))
         for (f in ModelCatalog.ALL_FILES) assertTrue(f.name, f.download in 1..f.size)
@@ -56,21 +71,55 @@ class AutoInstallTest {
     @Test fun `cancel lasts for the session, a later open starts again`() {
         var now = 0L
         val policy = AutoInstallPolicy { now }
+        policy.screenStarted()
         policy.opened(fresh = true)
         assertTrue(policy.mayStart)
         policy.cancelled()
         assertFalse(policy.mayStart)
-        policy.left()
+        policy.screenStopped()
         now += 60_000
-        policy.opened(fresh = false) // came back a minute later, or rotated
+        policy.screenStarted() // came back a minute later, or rotated
         assertFalse(policy.mayStart)
-        policy.left()
+        policy.screenStopped()
         now += AutoInstallPolicy.LATER_MS
-        policy.opened(fresh = false)
+        policy.screenStarted()
         assertTrue(policy.mayStart)
         policy.cancelled()
         policy.opened(fresh = true)
         assertTrue(policy.mayStart)
+    }
+
+    @Test fun `time spent on the app's other screens is not time away`() {
+        var now = 0L
+        val policy = AutoInstallPolicy { now }
+        policy.screenStarted()
+        policy.cancelled()
+        policy.screenStarted() // the next screen starts before the old one stops
+        policy.screenStopped()
+        now += 2 * AutoInstallPolicy.LATER_MS
+        policy.screenStarted()
+        policy.screenStopped()
+        assertFalse(policy.mayStart)
+        policy.screenStopped()
+        now += AutoInstallPolicy.LATER_MS
+        policy.screenStarted()
+        assertTrue(policy.mayStart)
+    }
+
+    @Test fun `every screen of the app is counted, start and stop`() {
+        val screens = File(app, "src/main/java/uz/oqkabutar/speech").walk().filter { it.extension == "kt" }
+            .map { it.name to it.readText() }.filter { Regex(""": Activity\(\)""").containsMatchIn(it.second) }.toList()
+        assertEquals(4, screens.size)
+        for ((name, src) in screens) {
+            fun body(f: String) = src.substringAfter("override fun $f() {", "").substringBefore("\n    }")
+            assertTrue(name, body("onStart").contains("AutoInstaller.screenStarted()"))
+            assertTrue(name, body("onStop").contains("AutoInstaller.screenStopped()"))
+        }
+    }
+
+    @Test fun `another app opening the voice screen does not undo a cancel`() {
+        val call = source("tts/TtsActivity.kt").substringAfter("AutoInstaller.opened(").substringBefore("\n")
+        assertTrue(call, call.contains("fresh = false"))
     }
 
     @Test fun `no network is retried on the next return, other failures on a later open`() {

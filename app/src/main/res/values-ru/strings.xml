@@ -61,5 +61,7 @@
     <string name="cancel">Отмена</string>
     <!-- Automatic download of Uzbek when the app is opened -->
     <string name="auto_downloading">Загружается узбекский: речь и голос (%1$d МБ)… %2$d%%</string>
+    <string name="auto_downloading_speech">Загружается распознавание узбекской речи (%1$d МБ)… %2$d%%</string>
+    <string name="auto_downloading_voice">Загружается узбекский голос (%1$d МБ)… %2$d%%</string>
     <string name="auto_wait">Загружается узбекский язык. Говорить можно будет сразу после загрузки.</string>
 </resources>

@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import uz.oqkabutar.speech.R
 import uz.oqkabutar.speech.engine.EngineProvider
 import uz.oqkabutar.speech.engine.TinyAsrNative
 import uz.oqkabutar.speech.tts.TtsNative
@@ -27,11 +28,27 @@ object AutoInstaller {
     val problem: String? get() = runner.problem
     val isRunning: Boolean get() = percent != null
 
-    /** Size of the current or last run. */
-    var megabytes = 0
-        private set
+    private var megabytes = 0
+    private var content: InstallContent? = null
 
-    /** From onStart. [mayStart] false: only watch a running download. [voiceFirst]: the user came for the voice. */
+    /** The running download includes the voice, not only recognition files. */
+    val bringsVoice: Boolean get() = isRunning && content != InstallContent.SPEECH
+
+    /** "Downloading Uzbek: ... (98 MB)... 40%", naming only what this run contains. */
+    fun progressText(ctx: Context): String {
+        val text = when (content) {
+            InstallContent.SPEECH -> R.string.auto_downloading_speech
+            InstallContent.VOICE -> R.string.auto_downloading_voice
+            else -> R.string.auto_downloading
+        }
+        return ctx.getString(text, megabytes, percent ?: 0)
+    }
+
+    /** From onStart and onStop of EVERY screen of the app, so that "away" means no screen at all. */
+    fun screenStarted() = policy.screenStarted()
+    fun screenStopped() = policy.screenStopped()
+
+    /** From onStart, after [screenStarted]. [mayStart] false: only watch a running download. [voiceFirst]: the user came for the voice. */
     fun opened(ctx: Context, fresh: Boolean, onChange: () -> Unit, mayStart: Boolean = true, voiceFirst: Boolean = false) {
         policy.opened(fresh)
         val app = ctx.applicationContext
@@ -45,18 +62,18 @@ object AutoInstaller {
     /** From onStop. The download goes on for as long as Android lets the process live. */
     fun left(onChange: () -> Unit) {
         runner.listeners -= onChange
-        policy.left()
     }
 
     fun cancel() = runner.cancel()
 
     private fun missing(app: Context) = AutoInstallPlan.missing(
-        TinyAsrNative.available, TtsNative.available, { ModelManager.isPresent(app, it) }, { ModelManager.isRemoved(app, it) },
+        { TinyAsrNative.available }, { TtsNative.available }, { ModelManager.isPresent(app, it) }, { ModelManager.isRemoved(app, it) },
     )
 
     private fun start(app: Context, missing: List<InstallPart>, voiceFirst: Boolean) {
         val parts = if (voiceFirst) missing.sortedByDescending { it.main == ModelCatalog.VOICE_UZ } else missing
         megabytes = AutoInstallPlan.megabytes(parts)
+        content = AutoInstallPlan.content(parts)
         Log.i(TAG, "auto_install start mb=$megabytes")
         runner.start(parts.map { part -> AutoInstallRunner.Job(part.bytes) { progress, signal -> install(app, part, progress, signal) } })
     }

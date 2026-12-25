@@ -7,22 +7,36 @@ data class InstallPart(val main: ModelFile, val files: List<ModelFile>) {
     val bytes: Long get() = files.sumOf { it.download }
 }
 
+enum class InstallContent { SPEECH, VOICE, BOTH }
+
 /** What Uzbek still needs on this phone. */
 object AutoInstallPlan {
+    /** The engines are asked last and only if a file is missing: the answer loads a native library. */
     fun missing(
-        hasRecognizer: Boolean,
-        hasSpeaker: Boolean,
+        hasRecognizer: () -> Boolean,
+        hasSpeaker: () -> Boolean,
         isPresent: (ModelFile) -> Boolean,
         isRemoved: (ModelFile) -> Boolean,
     ): List<InstallPart> {
         val asr = ModelCatalog.UZ.asr
         val voice = ModelCatalog.VOICE_UZ
         val parts = ArrayList<InstallPart>()
-        if (hasRecognizer && !isRemoved(asr) && !(isPresent(asr) && isPresent(ModelCatalog.VAD))) {
+        if (!isRemoved(asr) && !(isPresent(asr) && isPresent(ModelCatalog.VAD)) && hasRecognizer()) {
             parts += InstallPart(asr, listOf(ModelCatalog.VAD, ModelCatalog.LID, asr).filterNot(isPresent))
         }
-        if (hasSpeaker && !isRemoved(voice) && !isPresent(voice)) parts += InstallPart(voice, listOf(voice))
+        if (!isRemoved(voice) && !isPresent(voice) && hasSpeaker()) parts += InstallPart(voice, listOf(voice))
         return parts
+    }
+
+    fun content(parts: List<InstallPart>): InstallContent? {
+        val voice = parts.any { it.main == ModelCatalog.VOICE_UZ }
+        val speech = parts.any { it.main == ModelCatalog.UZ.asr }
+        return when {
+            voice && speech -> InstallContent.BOTH
+            voice -> InstallContent.VOICE
+            speech -> InstallContent.SPEECH
+            else -> null
+        }
     }
 
     fun megabytes(parts: List<InstallPart>): Int = Math.round(parts.sumOf { it.bytes } / 1_000_000.0).toInt()
@@ -30,7 +44,7 @@ object AutoInstallPlan {
 
 /**
  * May the download start by itself? Not again in a session in which the user cancelled it. A session begins when a
- * screen is opened anew or after [LATER_MS] away from the app. Main thread only.
+ * screen is opened anew or after [LATER_MS] without any screen of this app. Main thread only.
  */
 class AutoInstallPolicy(private val clock: () -> Long) {
     companion object {
@@ -43,16 +57,22 @@ class AutoInstallPolicy(private val clock: () -> Long) {
     private var retryAt = Long.MIN_VALUE
 
     val mayStart: Boolean get() = !blocked && clock() >= retryAt
+    private var screens = 0
     private var leftAt: Long? = null
 
     /** [fresh]: a new screen, not a return to it or a rotation. */
     fun opened(fresh: Boolean) {
-        if (fresh || leftAt?.let { clock() - it >= LATER_MS } == true) blocked = false
+        if (fresh) blocked = false
+    }
+
+    fun screenStarted() {
+        if (screens++ == 0 && leftAt?.let { clock() - it >= LATER_MS } == true) blocked = false
         leftAt = null
     }
 
-    fun left() {
-        leftAt = clock()
+    fun screenStopped() {
+        if (screens > 0) screens--
+        if (screens == 0) leftAt = clock()
     }
 
     fun cancelled() {

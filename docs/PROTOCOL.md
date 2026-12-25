@@ -138,8 +138,8 @@ Rules:
 
 **Voice screen.** If the voice is missing, start the activity `Intent("uz.oqkabutar.speech.action.VOICE")` with
 `setPackage("uz.oqkabutar.speech")`. It opens the text-to-speech screen, which downloads the voice (about 58 MB) and then
-any missing Uzbek recognition files by itself, with progress and cancel; if the user deleted the voice earlier, the
-download dialog opens instead. Until the voice is ready `startSpeech` answers `no_voice`. For a missing recognition
+any missing Uzbek recognition files by itself, with progress and cancel; if the user deleted the voice or cancelled
+the download earlier, the download dialog opens instead. Until the voice is ready `startSpeech` answers `no_voice`. For a missing recognition
 model (`no_model`) open the app's launcher activity: it downloads the Uzbek files the same way. No extras are read and no result is returned: call `startSpeech` again later. The screen is exported and
 needs no trust. Versions before v5 do not have it (`ActivityNotFoundException`).
 

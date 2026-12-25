@@ -82,10 +82,11 @@ class TtsActivity : Activity() {
     }
 
     /** The missing voice is being downloaded by itself ([AutoInstaller]); the Voice button cancels that. */
-    private fun voiceIsComing() = AutoInstaller.isRunning && !ModelManager.hasVoice(this)
+    private fun voiceIsComing() = AutoInstaller.bringsVoice && !ModelManager.hasVoice(this)
 
     override fun onStart() {
         super.onStart()
+        AutoInstaller.screenStarted()
         TtsSession.attach(onSessionChange)
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisyReceiver, filter, RECEIVER_NOT_EXPORTED) else registerReceiver(noisyReceiver, filter)
@@ -104,15 +105,17 @@ class TtsActivity : Activity() {
         val opened = fresh
         fresh = false
         val fromClient = intent?.action == ACTION_VOICE
-        AutoInstaller.opened(this, opened && fromClient, onInstallChange, mayStart = fromClient && TtsSession.state == State.Idle, voiceFirst = true)
+        // Any app can send this action, so it does not count as a new session: a recent cancel stays, the dialog opens.
+        AutoInstaller.opened(this, fresh = false, onInstallChange, mayStart = fromClient && TtsSession.state == State.Idle, voiceFirst = true)
         render()
-        // The user deleted the voice earlier, so it does not come back by itself; the client's user asks for it now.
-        if (opened && fromClient && !ModelManager.hasVoice(this) && !AutoInstaller.isRunning) showVoiceDialog()
+        // The voice does not come by itself (deleted or cancelled earlier), but the client's user asks for it now.
+        if (opened && fromClient && !ModelManager.hasVoice(this) && !voiceIsComing()) showVoiceDialog()
     }
 
     override fun onStop() {
         super.onStop()
         AutoInstaller.left(onInstallChange)
+        AutoInstaller.screenStopped()
         unregisterReceiver(noisyReceiver)
         TtsSession.detach(onSessionChange)
         dropFocus()
@@ -190,7 +193,7 @@ class TtsActivity : Activity() {
 
     private fun idleText(): String {
         if (!TtsNative.available) return getString(R.string.tts_unavailable)
-        if (voiceIsComing()) return getString(R.string.auto_downloading, AutoInstaller.megabytes, AutoInstaller.percent ?: 0)
+        if (voiceIsComing()) return AutoInstaller.progressText(this)
         return when (val problem = TtsSession.problem) {
             is Problem.Install -> getString(R.string.tts_install_failed, reason(problem.code))
             is Problem.Speech -> when (problem.code) {

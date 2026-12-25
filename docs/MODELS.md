@@ -6,7 +6,8 @@ The app downloads its models once and verifies every file with SHA-256 after dec
 downloads whatever is missing of the Uzbek recognition pack (with VAD and language identification) and the Uzbek voice,
 about 98 MB in total, on any network and without asking. The screen shows the size, the progress and a cancel button.
 Parts whose native engine is not in the build are skipped. A cancelled download does not restart until the app is
-opened anew (or after 30 minutes away); without a network the next return to the app tries again; after a transfer that broke
+opened anew from its icon (or after 30 minutes without any screen of the app); a client app that opens the
+read-aloud screen does not undo a cancel, the download dialog opens instead; without a network the next return to the app tries again; after a transfer that broke
 off there is a pause first (2 minutes, doubling up to 30), because that file starts from zero; other errors (checksum,
 disk, server) wait until the app is opened anew. Finished files are kept. A pack or voice that the user deleted is not downloaded again until the user installs it by hand. Other
 languages: Settings -> Language models. The sizes shown are `ModelFile.download` (the .gz on the host); update them with the files.

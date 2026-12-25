@@ -134,6 +134,7 @@ class MainActivity : Activity() {
     /** O'zbekcha model va ovoz yetishmasa so'ramasdan yuklanadi (egasi, 2026-12-25); boshqa tillar — sozlamalarda. */
     override fun onStart() {
         super.onStart()
+        AutoInstaller.screenStarted()
         val opened = fresh
         fresh = false
         AutoInstaller.opened(this, opened, onInstallChange, mayStart = !busy)
@@ -144,7 +145,7 @@ class MainActivity : Activity() {
     private fun renderInstall() {
         val percent = AutoInstaller.percent
         installRow.visibility = if (percent != null) View.VISIBLE else View.GONE
-        if (percent != null) installText.text = getString(R.string.auto_downloading, AutoInstaller.megabytes, percent)
+        if (percent != null) installText.text = AutoInstaller.progressText(this)
         val ended = installing && percent == null
         val began = !installing && percent != null
         installing = percent != null
@@ -359,6 +360,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         AutoInstaller.left(onInstallChange)
+        AutoInstaller.screenStopped()
         // Ekran yopilsa yozish to'xtaydi (fon yozuvi yo'q); yozilgan matn qoladi.
         if (listening && !stopping) stopLive()
     }
