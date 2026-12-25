@@ -62,3 +62,13 @@ Open (unverified): if Android ever reports two current signers for Play's post-q
 ## v0.2.0 released (2026-12-23)
 
 Signed APK and AAB built by CI, published, served from the site. On an A25 with Kabutar 1.2.2 from Play, Kabutar shows the speech app as ready. Not tested: real dictation, sound quality, TTS during a call, API 24-27.
+
+## Reading aloud for client apps, apiVersion 5 (2026-12-25, not released)
+- `startSpeech(text, options, callback)` and `stopSpeech(session)` appended to `ISpeechService`; trust lists unchanged.
+  `CallerCheck.enforce` on both, session owned by the starting uid, at most 10000 characters, exactly one end event.
+- One voice at a time in the whole app (`tts/SpeechFloor`): this app's screen takes over from a client; a client gets
+  `busy` while the screen reads. Starting any recognition stops speech, also on this app's screen (`EngineLease`).
+- Stops on client death, unbind, audio focus loss and unplugged headphones. The client may hold the focus itself
+  (`{"focus":"client"}`) because Android 15+ can refuse it to a bound service.
+- `TtsActivity` is exported with the action `uz.oqkabutar.speech.action.VOICE`, so a client can offer the voice download.
+- JVM tests only (session rules, wire format, documented codes). NOT run on a phone, no real Binder call was made.

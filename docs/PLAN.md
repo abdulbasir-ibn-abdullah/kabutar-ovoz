@@ -11,8 +11,12 @@ Stages (each ends with a review and a note in `DONE.md`):
 4. **[RELEASED v0.2.0]** **Voice keyboard** (IME). Checked on an A25 (Android 16): shows, mic starts, "Keyboard" returns to the previous one. Not checked: real dictation.
 5. **[RELEASED v0.2.0]** **Piper TTS** (Uzbek), in-app screen, see `DONE.md`. Download and playback checked on the A25. Left:
    - test on a real phone: first sound delay, speed, memory, sound quality, stop, incoming call, R8 release build;
-   - TTS for other apps (Kabutar) over AIDL is NOT started: a new method may only be added at the end of
-     `ISpeechService`, off by default, and never active for the client's secret chats.
+   - **[CODE DONE, not released, not run on a phone]** TTS for other apps (Kabutar) over AIDL: `startSpeech` /
+     `stopSpeech`, apiVersion 5, see `PROTOCOL.md` "Reading aloud". Left:
+     - the Kabutar client (never for secret chats: the service cannot see the chat type);
+     - phone test: audio focus asked by the bound service on Android 15+ against `{"focus":"client"}`, incoming call,
+       unplugged headphones, killing or unbinding the client, dictation during reading, opening the voice screen from
+       the client, R8 release build.
 
 Verify on device: the live-stream watchdog (`StreamWatchdog`) ends a session whose blocked pipe read does not wake
 when another thread closes the `ParcelFileDescriptor`.
