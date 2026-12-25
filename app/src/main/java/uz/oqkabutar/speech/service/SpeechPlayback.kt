@@ -27,12 +27,12 @@ internal class SpeechPlayback(val ownerUid: Int, private val send: (String) -> U
 
     /** From here on the client gets events. False: the session has already ended. */
     fun accept(): Boolean {
-        val event = synchronized(this) {
+        val (event, alive) = synchronized(this) {
             accepted = true
-            heldEvent
+            heldEvent to !ended
         }
         event?.let(send)
-        return event == null
+        return alive
     }
 
     /** Sent under the lock, so it can never arrive after the end event (the call to the client is oneway). */
@@ -49,7 +49,7 @@ internal class SpeechPlayback(val ownerUid: Int, private val send: (String) -> U
             ended = true
             cleanups.toList().also { cleanups.clear() }
         }
-        actions.forEach { it() }
+        actions.forEach { action -> runCatching(action) } // one that fails must not leave the others undone
         val tellNow = synchronized(this) {
             if (!accepted) heldEvent = event
             accepted

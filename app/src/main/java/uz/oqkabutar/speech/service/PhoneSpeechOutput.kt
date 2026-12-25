@@ -51,10 +51,15 @@ class PhoneSpeechOutput(context: Context) : SpeechOutput {
             override fun onReceive(context: Context, intent: Intent) = onLost("headphones")
         }
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(noisy, filter, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(noisy, filter)
-        return {
-            app.unregisterReceiver(noisy)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(noisy, filter, Context.RECEIVER_NOT_EXPORTED) else app.registerReceiver(noisy, filter)
+        } catch (e: RuntimeException) {
             focus?.drop()
+            throw e
+        }
+        return {
+            focus?.drop()
+            app.unregisterReceiver(noisy)
         }
     }
 

@@ -72,5 +72,6 @@ class WireContractTest {
     @Test fun `speech ends when the service loses its clients`() {
         val unbind = read("app/src/main/java/uz/oqkabutar/speech/service/SpeechService.kt").substringAfter("fun onUnbind").substringBefore("return false")
         assertTrue(unbind.contains("stopAll("))
+        assertTrue(read("app/src/main/java/uz/oqkabutar/speech/service/SpeechService.kt").substringAfter("fun onDestroy").contains("speechDesk.close()"))
     }
 }

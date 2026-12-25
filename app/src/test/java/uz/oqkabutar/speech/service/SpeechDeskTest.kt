@@ -220,5 +220,47 @@ class SpeechDeskTest {
         assertTrue(again!!.getBoolean("ok"))
     }
 
+    @Test fun `a start that is overtaken by the last unbind never plays`() {
+        out.duringAcquire = { desk.stopAll("service") }
+        val id = startOk()
+        assertTrue(out.runs.isEmpty())
+        assertEvents(client, mapOf("t" to "stopped", "session" to id, "reason" to "service"))
+        assertEverythingFreed()
+        out.duringAcquire = {}
+        client.events.clear()
+        startOk() // still bound through another intent: works again
+        assertEquals(1, out.runs.size)
+    }
+
+    @Test fun `after the service is destroyed nothing plays any more`() {
+        val first = startOk()
+        desk.close()
+        assertEvents(client, mapOf("t" to "stopped", "session" to first, "reason" to "service"))
+        client.events.clear()
+        val id = startOk()
+        assertEvents(client, mapOf("t" to "stopped", "session" to id, "reason" to "service"))
+        assertEquals(1, out.runs.size)
+        assertEverythingFreed()
+    }
+
+    @Test fun `an unexpected failure while starting leaves nothing taken`() {
+        out.duringAcquire = { throw IllegalStateException("receiver") }
+        assertRefused("audio_busy", start())
+        assertEverythingFreed()
+        assertEvents(client)
+    }
+
+    @Test fun `one failing clean-up does not keep the others from running`() {
+        val events = ArrayList<String>()
+        val playback = SpeechPlayback(owner, events::add)
+        var freed = false
+        playback.accept()
+        playback.onEnd { freed = true }
+        playback.onEnd { throw IllegalStateException("unregister") }
+        playback.done()
+        assertTrue(freed)
+        assertEquals(1, events.size)
+    }
+
     @Test fun `the longest text is far below the Binder limit`() = assertTrue(SpeechDesk.MAX_TEXT * 2 <= 64 * 1024)
 }

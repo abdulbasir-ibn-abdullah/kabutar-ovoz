@@ -66,6 +66,11 @@ class SpeechService : Service() {
         return false
     }
 
+    override fun onDestroy() {
+        speechDesk.close()
+        super.onDestroy()
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         TtsSession.onTrimMemory(level)

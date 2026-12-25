@@ -5,6 +5,7 @@ package uz.oqkabutar.speech.service
 import org.json.JSONObject
 import uz.oqkabutar.speech.tts.SpeechFloor
 import uz.oqkabutar.speech.tts.TtsText
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** The phone's side of reading aloud ([PhoneSpeechOutput]; a fake in tests). */
@@ -38,10 +39,13 @@ class SpeechDesk(private val output: SpeechOutput, private val floor: SpeechFloo
     }
 
     private val current = AtomicReference<SpeechPlayback?>()
+    private val stops = AtomicInteger() // how often stopAll was called
+    @Volatile private var closed = false
 
     /** The reply of startSpeech. A refused request (`ok:false`) sends no events and leaves nothing behind. */
     @Synchronized
     fun start(uid: Int, text: String?, options: String?, client: SpeechClient?): String {
+        val stopsBefore = stops.get()
         if (text == null || client == null) return refused("bad_args")
         if (text.length > MAX_TEXT) return refused("too_long")
         output.problem()?.let { return refused(it) }
@@ -52,11 +56,17 @@ class SpeechDesk(private val output: SpeechOutput, private val floor: SpeechFloo
             old.stop("replaced")
         }
         val playback = SpeechPlayback(uid, client::send)
-        val code = prepare(playback, client, clientHoldsFocus(options))
+        val code = try {
+            prepare(playback, client, clientHoldsFocus(options))
+        } catch (e: RuntimeException) {
+            "audio_busy" // the phone's audio system refused in an unexpected way
+        }
         if (code != null) {
             playback.stop(code) // not accepted: only frees what was taken
             return refused(code)
         }
+        // The last client may have unbound while this call was running; stopAll could not see the session yet.
+        if (closed || stops.get() != stopsBefore) playback.stop("service")
         if (playback.accept()) {
             playback.onEnd(output.speak(sentences, playback::started) { error -> if (error == null) playback.done() else playback.fail(error) })
         }
@@ -83,7 +93,14 @@ class SpeechDesk(private val output: SpeechOutput, private val floor: SpeechFloo
     }
 
     fun stopAll(reason: String) {
+        stops.incrementAndGet()
         current.get()?.stop(reason)
+    }
+
+    /** The service is gone: a client that kept the binder can no longer make it speak. */
+    fun close() {
+        closed = true
+        stopAll("service")
     }
 
     private fun clientHoldsFocus(options: String?): Boolean =
