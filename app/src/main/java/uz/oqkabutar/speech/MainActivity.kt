@@ -189,7 +189,7 @@ class MainActivity : Activity() {
         }
         if (chosen != null) return
         // Til aniqlash modeli yo'q bo'lsa (paketlar uni qo'shishdan oldin o'rnatilgan) — fonda yuklanadi.
-        if (!ModelManager.hasLid(app)) {
+        if (!ModelManager.hasLid(app) && ModelManager.claimLidDownload()) {
             thread(name = "speech-lid") {
                 if (ModelManager.ensureLid(app)) ModelHub.worker.execute { ModelHub.lidHandle(app) }
             }

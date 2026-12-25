@@ -61,7 +61,8 @@
     <string name="auto_downloading_voice">Загружается узбекский голос (%1$d МБ)… %2$d%%</string>
     <string name="auto_wait">Загружается узбекский язык. Говорить можно будет сразу после загрузки.</string>
     <!-- Language window -->
-    <string name="languages_note">Только распознавание речи. Чтение вслух — только на узбекском. Модели скачиваются из репозитория разработчика на GitHub (TinyASR, GPL-3.0).</string>
+    <string name="languages_note">Только распознавание речи. Чтение вслух — только на узбекском. Модели скачиваются из репозитория разработчика на GitHub (TinyASR, GPL-3.0); если GitHub недоступен, узбекская и англо-русская берутся с oq-kabutar.uz.</string>
+    <string name="languages_waiting">%1$s: ждём окончания другой загрузки…</string>
     <string name="languages_auto">Автоматически: узбекский, русский, английский</string>
     <string name="languages_auto_sub">Определяется после каждой паузы по моделям на телефоне</string>
     <string name="languages_selected">Выбран: %1$s · %2$d МБ</string>

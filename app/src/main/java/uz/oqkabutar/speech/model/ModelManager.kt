@@ -11,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipException
 
@@ -28,6 +29,11 @@ object ModelManager {
     private const val KEY_CHOICE = "choice"
 
     class ModelException(val code: String) : Exception(code)
+
+    private val lidClaimed = AtomicBoolean()
+
+    /** True once per process: the automatic fetch of a missing tinylid is not repeated at every return to the app. */
+    fun claimLidDownload(): Boolean = lidClaimed.compareAndSet(false, true)
 
     @Volatile private var opened: ModelStore? = null
 
@@ -149,37 +155,42 @@ object ModelManager {
         var done = 0L
         for (f in files) {
             progress((done * 100 / total).toInt()) // also lets a cancelled download end before it connects
-            val url = URL(f.baseUrl + f.remote)
-            Log.i(TAG, "model_download start file=${f.name}")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
+            val base = done
+            firstWorking(f.urls, { signal.isCancelled }) { url ->
+                downloadOne(ctx, f, URL(url), signal) { written -> progress(((base + written) * 100 / total).toInt()) }
             }
-            try {
-                signal.onCancel { conn.disconnect() } // wakes a connect or read that would wait up to 30 s
-                val code = try {
-                    conn.responseCode
-                } catch (e: Exception) {
-                    throw ModelException("network")
-                }
-                if (code != 200) throw ModelException("http_$code")
-                val base = done
-                conn.inputStream.use { raw ->
-                    val input = if (f.remote.endsWith(".gz")) GZIPInputStream(BufferedInputStream(raw), 64 * 1024) else raw
-                    store(ctx).install(input, listOf(f), "bad_checksum") { written -> progress(((base + written) * 100 / total).toInt()) }
-                }
-                setRemoved(ctx, f, false)
-                done += f.size
-            } catch (e: ModelException) {
-                throw e
+            setRemoved(ctx, f, false)
+            done += f.size
+        }
+    }
+
+    private fun downloadOne(ctx: Context, f: ModelFile, url: URL, signal: CancelSignal, onBytes: (Long) -> Unit) {
+        Log.i(TAG, "model_download start file=${f.name} host=${url.host}")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+        }
+        try {
+            signal.onCancel { conn.disconnect() } // wakes a connect or read that would wait up to 30 s
+            val code = try {
+                conn.responseCode
             } catch (e: Exception) {
-                Log.w(TAG, "model_download failed", e)
-                throw ModelException(transferCode(e))
-            } finally {
-                signal.onCancel(null)
-                conn.disconnect()
+                throw ModelException("network")
             }
+            if (code != 200) throw ModelException("http_$code")
+            conn.inputStream.use { raw ->
+                val input = if (f.remote.endsWith(".gz")) GZIPInputStream(BufferedInputStream(raw), 64 * 1024) else raw
+                store(ctx).install(input, listOf(f), "bad_checksum", onBytes)
+            }
+        } catch (e: ModelException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "model_download failed", e)
+            throw ModelException(transferCode(e))
+        } finally {
+            signal.onCancel(null)
+            conn.disconnect()
         }
     }
 

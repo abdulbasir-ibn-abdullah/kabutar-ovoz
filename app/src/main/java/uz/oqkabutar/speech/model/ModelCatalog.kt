@@ -17,12 +17,19 @@ object ModelCatalog {
      */
     const val MODEL_BASE_URL = "https://raw.githubusercontent.com/dkaraush/tinyasr/$UPSTREAM_COMMIT/models/"
 
+    /**
+     * Our own host, tried only when GitHub fails (blocked, slow, down), and only for the files it already served to
+     * earlier versions of the app. Same size and SHA-256 check as for the upstream file.
+     */
+    const val FALLBACK_BASE_URL = "https://oq-kabutar.uz/speech-models/tinyasr-27a9038/"
+
     val VAD = ModelFile(
         name = "silero_vad.onnx",
         remote = "silero_vad.onnx.gz",
         sha256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
         size = 2_204_103,
         download = 1_936_861,
+        fallbackUrl = FALLBACK_BASE_URL,
     )
 
     /** tinylid — gapirilgan tilni aniqlash (78 til, ~4 MB). Jonli rejimda har pauzadan keyin til qayta aniqlanadi. */
@@ -32,6 +39,7 @@ object ModelCatalog {
         sha256 = "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc",
         size = 4_443_098,
         download = 3_878_012,
+        fallbackUrl = FALLBACK_BASE_URL,
     )
 
     val UZ = ModelPack(
@@ -42,6 +50,7 @@ object ModelCatalog {
             sha256 = "1d792a998e99f902e9fb5222efcbf9c0672bcd933f7b547f796dc5e29586058a",
             size = 39_151_265,
             download = 34_192_850,
+            fallbackUrl = FALLBACK_BASE_URL,
         ),
         downloadMb = 34, // modelning o'zi; VAD va tinylid birinchi paket bilan birga keladi
         // Standart — lotin yozuvi.
@@ -58,6 +67,7 @@ object ModelCatalog {
             sha256 = "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
             size = 38_257_705,
             download = 33_400_935,
+            fallbackUrl = FALLBACK_BASE_URL,
         ),
         downloadMb = 33,
         langCodes = listOf("en", "ru", "uk"),
@@ -110,7 +120,11 @@ data class ModelFile(
     val baseUrl: String = ModelCatalog.MODEL_BASE_URL,
     /** Bytes that travel over the network (the .gz on our host); only shown to the user, never checked. */
     val download: Long = size,
-)
+    val fallbackUrl: String? = null,
+) {
+    /** Where to fetch it, best first. */
+    val urls: List<String> get() = listOfNotNull(baseUrl, fallbackUrl).map { it + remote }
+}
 
 data class ModelPack(
     val id: String,

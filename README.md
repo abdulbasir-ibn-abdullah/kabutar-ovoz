@@ -2,7 +2,8 @@
 
 Free, open-source (GPL-3.0-or-later) Android app, package `uz.oqkabutar.speech`. Speech recognition runs entirely
 on the device ([TinyASR](https://github.com/dkaraush/tinyasr)); audio and text never leave the phone. The network is
-used only to download language models (from the TinyASR repository on GitHub) and the Uzbek voice.
+used only to download language models (from the TinyASR repository on GitHub; our server is the fallback for Uzbek and
+English/Russian) and the Uzbek voice.
 
 - **Live mode:** press "speak" and text is typed at the cursor in real time; the language (Uzbek / Russian /
   English) is re-detected at every pause; Uzbek can be written in Latin, the new Latin (2027) or Cyrillic.

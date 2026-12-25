@@ -25,6 +25,11 @@ object LanguageDownloader {
     var pack: ModelPack? = null
         private set
 
+    @Volatile private var started = false
+
+    /** Queued behind another download or import (one at a time): no byte of it has moved yet. */
+    val isWaiting: Boolean get() = isRunning && !started
+
     val percent: Int? get() = runner.percent
     val problem: String? get() = runner.problem
     val isRunning: Boolean get() = percent != null
@@ -34,11 +39,16 @@ object LanguageDownloader {
         if (isRunning) return
         val app = ctx.applicationContext
         pack = wanted
+        started = false
         val bytes = LanguageChoice.filesFor(wanted).sumOf { it.download }
         runner.start(
             listOf(
                 AutoInstallRunner.Job(bytes) { progress, signal ->
-                    ModelManager.download(app, wanted, signal, progress)
+                    // The first progress report comes once it is this download's turn.
+                    ModelManager.download(app, wanted, signal) { pct ->
+                        started = true
+                        progress(pct)
+                    }
                     EngineProvider.reset()
                 },
             ),

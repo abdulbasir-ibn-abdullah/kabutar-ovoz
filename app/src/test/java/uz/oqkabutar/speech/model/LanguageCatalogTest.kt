@@ -34,7 +34,7 @@ class LanguageCatalogTest {
         assertTrue(ModelCatalog.UZ.langCodes.contains("uz-Latn"))
     }
 
-    @Test fun `speech files come over HTTPS from the pinned upstream commit, never from our server`() {
+    @Test fun `speech files come over HTTPS from the pinned upstream commit first`() {
         val commit = ModelCatalog.UPSTREAM_COMMIT
         assertTrue(Regex("[0-9a-f]{40}").matches(commit))
         for (script in listOf("native/build_tinyasr.sh", "tools/fetch_models.sh")) assertTrue(script, read(script).contains(commit))

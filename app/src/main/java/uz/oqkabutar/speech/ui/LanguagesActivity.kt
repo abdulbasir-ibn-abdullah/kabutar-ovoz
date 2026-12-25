@@ -99,7 +99,8 @@ class LanguagesActivity : Activity() {
         findViewById<View>(R.id.languages_progress).visibility = if (percent != null) View.VISIBLE else View.GONE
         if (percent != null && downloading != null) {
             findViewById<TextView>(R.id.languages_progress_text).text =
-                getString(R.string.languages_downloading, name(downloading), percent)
+                if (LanguageDownloader.isWaiting) getString(R.string.languages_waiting, name(downloading))
+                else getString(R.string.languages_downloading, name(downloading), percent)
         }
         status.text = LanguageDownloader.problem?.let { getString(R.string.model_failed, it) }
             ?: if (AutoInstaller.isRunning) AutoInstaller.progressText(this) else ""
@@ -157,8 +158,13 @@ class LanguagesActivity : Activity() {
 
     private fun select(choice: LanguageChoice?) {
         ModelManager.setChoice(this, choice)
-        EngineProvider.reset() // frees the models that are no longer needed
+        resetEngine() // frees the models that are no longer needed
         render()
+    }
+
+    /** Not on the main thread: it waits while a model is being loaded. */
+    private fun resetEngine() {
+        thread(name = "speech-reset") { EngineProvider.reset() }
     }
 
     private fun confirmDownload(pack: ModelPack) {
@@ -180,7 +186,7 @@ class LanguagesActivity : Activity() {
             .setMessage(getString(R.string.delete_confirm, name(pack)))
             .setPositiveButton(R.string.delete) { _, _ ->
                 ModelManager.delete(this, pack)
-                EngineProvider.reset()
+                resetEngine()
                 render()
             }
             .setNegativeButton(R.string.cancel, null)

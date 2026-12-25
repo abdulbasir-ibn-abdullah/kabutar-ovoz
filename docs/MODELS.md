@@ -19,7 +19,10 @@ the commit the library is built from (`ModelCatalog.UPSTREAM_COMMIT`), over HTTP
 
     https://raw.githubusercontent.com/dkaraush/tinyasr/27a9038d667b49350b529dfcadb45c210f98be75/models/
 
-Speech recognition files are never taken from our server. The files are ordinary git blobs (not LFS pointers); the app
+**Fallback:** if GitHub fails (no connection, HTTP error, broken transfer, wrong content), the files our server already
+served to earlier versions (`uz.tzf`, `en-ru-uk.tzf`, `silero_vad.onnx`, `tinylid.bin`) are fetched from
+`ModelCatalog.FALLBACK_BASE_URL` (`https://oq-kabutar.uz/speech-models/tinyasr-27a9038/`) with the same size and
+SHA-256 check. Keep those files there. The other models come from GitHub only. The files are ordinary git blobs (not LFS pointers); the app
 requests `<name>.gz`, unpacks while downloading and accepts only the listed size and SHA-256. There is no resume: an
 interrupted file starts again, finished files stay.
 
@@ -61,7 +64,7 @@ app checks only the decompressed content.
 
 The authoritative checksums are the constants in `app/src/main/java/uz/oqkabutar/speech/model/ModelCatalog.kt`.
 
-## Self-hosting (forks; the official build downloads from GitHub)
+## Self-hosting (our fallback host, and forks)
 1. Obtain the files: `bash tools/fetch_models.sh <target-dir>` downloads them from the TinyASR repository at the pinned
    commit (`models/*.gz`), verifies the sha256 of each .gz and of the decompressed content, and installs them with
    0755/0644 permissions (`--dry-run` prints the plan without touching the network).

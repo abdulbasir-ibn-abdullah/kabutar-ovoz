@@ -97,7 +97,7 @@ Signed APK and AAB built by CI, published, served from the site. On an A25 with 
 - Button on the main screen (and Settings -> Language models): all 38 recognition models of the pinned commit with size
   and state (chosen / used by automatic mode / downloaded / available); download with cancel, choose a language, delete,
   install from file. Catalog: `model/LanguageCatalog.kt`.
-- Speech files (Uzbek too) now come from the TinyASR repository on GitHub, not from our server; the Uzbek voice still
-  comes from our server (it is not part of that repository).
+- Speech files (Uzbek too) now come from the TinyASR repository on GitHub; for the files our server already hosted it
+  stays as a fallback (same SHA-256). The Uzbek voice still comes from our server (not part of that repository).
 - A chosen language is used by the app screen and voice keyboard only; the service for client apps and AIDL are unchanged.
 - Checked: JVM tests; every model loads with the pinned library on a PC. NOT run on a phone.
