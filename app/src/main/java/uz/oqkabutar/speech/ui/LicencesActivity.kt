@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import uz.oqkabutar.speech.R
+import uz.oqkabutar.speech.model.AutoInstaller
 import uz.oqkabutar.speech.model.SpeechPrefs
 
 /** Lists the licence and attribution texts in `assets/licenses/`; the same screen then shows the chosen one. */
@@ -47,6 +48,16 @@ class LicencesActivity : Activity() {
             override fun areAllItemsEnabled() = false
             override fun isEnabled(position: Int) = false // text, not buttons
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AutoInstaller.screenStarted()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AutoInstaller.screenStopped()
     }
 
     override fun onNavigateUp(): Boolean {

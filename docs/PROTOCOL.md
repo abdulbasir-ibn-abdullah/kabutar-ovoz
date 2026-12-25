@@ -1,8 +1,8 @@
-# Public protocol: `ISpeechService` (AIDL, apiVersion 4)
+# Public protocol: `ISpeechService` (AIDL, apiVersion 5)
 
 This document describes the contract between the Ovoz ⇄ Matn service and any client app (Kabutar is one such client).
-It is derived from `app/src/main/aidl/uz/oqkabutar/speech/*.aidl`, `service/LiveStream.kt` and
-`live/LiveEventJson.kt`. The AIDL files are the source of truth; a client may use the AIDL generator or hand-write the
+It is derived from `app/src/main/aidl/uz/oqkabutar/speech/*.aidl`, `service/LiveStream.kt`,
+`live/LiveEventJson.kt` and `service/SpeechDesk.kt`. The AIDL files are the source of truth; a client may use the AIDL generator or hand-write the
 Binder transactions, so the wire format below is frozen.
 
 ## Binding
@@ -16,12 +16,14 @@ Binder transactions, so the wire format below is frozen.
 ## Methods (transaction code = `FIRST_CALL_TRANSACTION + index`)
 | # | Method | Since | Notes |
 |---|---|---|---|
-| 0 | `int apiVersion()` | v1 | returns the interface version (currently 4) |
+| 0 | `int apiVersion()` | v1 | returns the interface version (currently 5) |
 | 1 | `String transcribe(in Uri audio, String language)` | v1 | file transcription, synchronous, returns JSON |
 | 2 | `String startStream(in ParcelFileDescriptor pcm, String options, IBinder callback)` | v2 | live session |
 | 3 | `void stopStream(String session)` | v2 | finish: pending words are committed, then `final` |
 | 4 | `void cancelStream(String session)` | v2 | stop without result: `final` arrives, no `commit` |
 | 5 | `void setStreamOptions(String session, String options)` | v3 | change language/script mid-session |
+| 6 | `String startSpeech(String text, String options, IBinder callback)` | v5 | read text aloud, see "Reading aloud" |
+| 7 | `void stopSpeech(String session)` | v5 | silence at once; `stopped` arrives |
 
 `ISpeechCallback`: `oneway void onEvent(String json)` (index 0, `FLAG_ONEWAY`; parcel = interface token + one String).
 
@@ -32,6 +34,7 @@ Binder transactions, so the wire format below is frozen.
 - v4: certificate-allowlist caller trust on every transaction, session-owner check (`stopStream`/`cancelStream`/
   `setStreamOptions` only from the uid that started the session), `transcribe` URI provider must belong to the caller.
   No method or JSON change.
+- v5: `startSpeech`, `stopSpeech` (Uzbek text-to-speech). Everything older is unchanged.
 
 ### Compatibility rule
 Method order never changes. **New methods are appended at the END only** and `apiVersion` is incremented. Existing
@@ -43,6 +46,9 @@ JSON fields are never renamed or removed; clients must ignore unknown fields and
 - Success: `{"ok":true,"text":"...","engine":"stub|tinyasr","audio_ms":1234,"decode_ms":12,"recognize_ms":5,"total_ms":20,"peak_db":-12.5}`
 - Failure: `{"ok":false,"error":"<code>"}` with codes `bad_uri`, `unreadable`, `no_audio_track`, `too_long`,
   `decode_failed`, `engine_not_ready`, `engine_failed`, `busy`.
+- `engine_not_ready` also means that no recognition model is installed (up to 0.2.0 this case returned `ok:true` with a
+  test sentence starting with `[STUB]` and `"engine":"stub"`; clients should treat that as an error). `startStream`
+  answers `no_model` in the same case. `"engine":"stub"` now only comes from debug builds without the native engine.
 
 ## Live session: `startStream`
 - Audio: the caller writes **16 kHz, mono, PCM16 little-endian** into the write end of a pipe and passes the read end
@@ -80,7 +86,65 @@ spoken so far are committed first; later audio uses the new choice. If the manua
 is unknown, the options JSON is invalid, or the session is already ending/cancelled (then `final` arrives). Clients
 must not block waiting for `mode`.
 
+## Reading aloud: `startSpeech` / `stopSpeech` (v5)
+Reads one text with the Uzbek voice through the phone's media volume. The audio is made and played by this app; the
+client gets only state events. Call it only when `apiVersion() >= 5`: an older service does not know transaction 6.
+
+Parcels (request, after the interface token `uz.oqkabutar.speech.ISpeechService`; neither call is oneway):
+- transaction 6: `writeString(text)`, `writeString(options)`, `writeStrongBinder(callback)`; reply: exception header
+  (`readException`), `readString()` = the JSON reply;
+- transaction 7: `writeString(session)`; reply: exception header only.
+
+Arguments:
+- `text`: plain text, at most **10000 UTF-16 units** (`String.length`), otherwise `too_long`; nothing is cut silently.
+  Latin, 2027 Latin or Cyrillic Uzbek; emoji and other scripts are skipped. The text is never logged or stored.
+- `options`: JSON or null, unknown keys ignored. `focus`: `service` (default) = this app requests transient audio focus;
+  `client` = the caller already holds audio focus and calls `stopSpeech` when it loses it. Android 15+ refuses focus to
+  an app that is neither the top app nor running a foreground service, which may include this bound service (then the
+  reply is `audio_busy`), so **a client on screen should request focus itself and pass `{"focus":"client"}`**.
+- `callback`: an `ISpeechCallback` binder, required.
+
+Reply: `{"ok":true,"session":"<id>"}` or `{"ok":false,"error":"<code>"}`. After `ok:false` no events arrive. Codes:
+| Code | Meaning |
+|---|---|
+| `bad_args` | no text or no callback |
+| `too_long` | more than 10000 UTF-16 units |
+| `tts_unavailable` | this build has no speech engine |
+| `no_voice` | the voice is not installed; offer the voice screen (below) |
+| `nothing_to_read` | no letters or digits the voice can read |
+| `busy` | another client app, or this app's own screen, is reading |
+| `recording` | a live recognition is running (client session, app screen or voice keyboard) |
+| `audio_busy` | audio focus was refused (for example during a call) |
+
+Events, one JSON object each. `started` comes at most once; then exactly one of the other three, and it is the last:
+- `{"t":"started","session":"<id>"}`: the first sound is ready. Loading the voice can take a moment before this.
+- `{"t":"done","session":"<id>"}`: everything was heard.
+- `{"t":"stopped","session":"<id>","reason":"<reason>"}`: silenced before the end. Reasons: `client` (`stopSpeech`),
+  `replaced` (a newer `startSpeech` of the same client), `audio_focus` (call, other player), `headphones` (unplugged or
+  disconnected), `recording` (a recognition started), `app` (this app's own screen started reading or the voice was
+  deleted), `service` (the client unbound).
+- `{"t":"error","session":"<id>","error":"<code>"}`: `voice_damaged` (the file was damaged and has been deleted, treat
+  like `no_voice`), `audio_output`, `engine_failed`. Treat unknown codes like `engine_failed`.
+
+Events are sent on another thread and may arrive before `startSpeech` returns. Use one callback object per call, or
+match `session`. There is no `final` event here.
+
+Rules:
+- One reading at a time. The same uid replaces its own; no need to call `stopSpeech` first.
+- `stopSpeech` from another uid throws `caller_not_allowed`; an unknown or finished session is ignored.
+- Reading stops when the caller process dies or the last client unbinds: stay bound while it reads.
+- Recording wins: `startStream` stops a reading. A client that records by itself must call `stopSpeech` first.
+- The service cannot tell what kind of chat a text comes from. Clients must not send text of secret chats.
+
+**Voice screen.** If the voice is missing, start the activity `Intent("uz.oqkabutar.speech.action.VOICE")` with
+`setPackage("uz.oqkabutar.speech")`. It opens the text-to-speech screen, which downloads the voice (about 58 MB) and then
+any missing Uzbek recognition files by itself, with progress and cancel; if the user deleted the voice or cancelled
+the download earlier, the download dialog opens instead. Until the voice is ready `startSpeech` answers `no_voice`. For a missing recognition
+model (`no_model`) open the app's launcher activity: it downloads the Uzbek files the same way. No extras are read and no result is returned: call `startSpeech` again later. The screen is exported and
+needs no trust. Versions before v5 do not have it (`ActivityNotFoundException`).
+
 ## Known limits
+- Reading aloud over AIDL has not been tried on a phone, including audio focus requested by the bound service on Android 15+.
 - A session with no audio bytes for about 10 s is cancelled by the service; keep writing PCM (silence included) while
   the session is open. A session that has not ended about 5 s after `stopStream`/`cancelStream` (or after that cancel)
   is finished by the service itself: the engine is released and `{"t":"final"}` is sent, even if the blocked pipe read

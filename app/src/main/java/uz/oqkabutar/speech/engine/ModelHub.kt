@@ -11,6 +11,25 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
+/** Bitta sessiyaning [ModelHub]dagi hisobi: necha marta chaqirilmasin, bir marta olinadi va bir marta qaytariladi. */
+class SessionHold {
+    private var held = false // faqat worker'da
+
+    fun take() = ModelHub.run {
+        if (!held) {
+            held = true
+            ModelHub.sessionStarted()
+        }
+    }
+
+    fun release() = ModelHub.run {
+        if (held) {
+            held = false
+            ModelHub.sessionEnded()
+        }
+    }
+}
+
 /**
  * Yuklangan native modellar (TinyASR har til paketi uchun bitta, tinylid bitta) — fayl tanish (Kabutar servisi) ham,
  * jonli rejim ham SHU yerdagi bir xil nusxani ishlatadi (ikki marta RAM sarflanmaydi).

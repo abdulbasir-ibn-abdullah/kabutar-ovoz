@@ -25,10 +25,12 @@
     <string name="tts_install_failed">Ovoz o\'rnatilmadi: %1$s</string>
     <string name="tts_no_space">telefonda bo\'sh joy yetarli emas</string>
     <string name="tts_no_network">internet aloqasi yo\'q</string>
+    <string name="tts_interrupted">internet aloqasi yarmida uzildi</string>
     <string name="tts_unknown_file">bu fayl ilovaning shu versiyasidagi ovoz emas</string>
     <string name="licences_title">Litsenziyalar</string>
     <string name="tts_credit">Ovoz: Piper uz_UZ-cv30fd02-medium. Yozuvlar: Mozilla Common Voice 27.0, o\'zbekcha (CC0): https://commonvoice.mozilla.org\n\nHi-Fi TTS to\'plamiga asoslangan ovozdan qayta o\'qitilgan. Mualliflari: E. Bakhturina, V. Lavrukhin, B. Ginsburg, Y. Zhang (CC BY 4.0, o\'zgartirilgan): https://www.openslr.org/109/ , https://creativecommons.org/licenses/by/4.0/</string>
     <string name="tts_audio_busy">Hozir ovozni boshqa ilova band qilgan (masalan, qo\'ng\'iroq). Keyinroq urinib ko\'ring.</string>
     <string name="tts_voice_damaged">Ovoz fayli buzilgan edi va o\'chirildi. Ovozni qayta o\'rnating.</string>
     <string name="tts_voice_not_loaded">Ovoz fayli butun, lekin ovoz yuklanmadi. Boshqa ilovalarni yopib, qayta urinib ko\'ring.</string>
+    <string name="tts_recording">Hozir ovoz yozilmoqda. Avval uni to\'xtating, keyin tinglang.</string>
 </resources>

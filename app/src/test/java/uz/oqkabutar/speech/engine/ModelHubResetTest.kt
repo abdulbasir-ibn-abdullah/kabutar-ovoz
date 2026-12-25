@@ -50,6 +50,30 @@ class ModelHubResetTest {
     }
 
     @Test
+    fun aHoldCountsOnceHoweverOftenItIsReleased() {
+        val screen = SessionHold()
+        val stream = SessionHold()
+        screen.take(); screen.take(); stream.take()
+        ModelHub.reset(); drain()
+        screen.release(); screen.release() // stop va abort ikkalasi ham bo'shatishi mumkin
+        assertTrue("the other session still uses the model", freed.isEmpty())
+        stream.release()
+        assertEquals(listOf(42L), freed)
+        SessionHold().release()
+    }
+
+    /** Ekrandagi yozish ham modelni ushlasin: har tugash yo'li (stopLive, abortLive) bo'shatadi. */
+    @Test
+    fun theScreenHoldsTheModelOnEveryPath() {
+        val app = if (java.io.File("src/main").isDirectory) java.io.File(".") else java.io.File("app")
+        val src = java.io.File(app, "src/main/java/uz/oqkabutar/speech/MainActivity.kt").readText()
+        fun body(name: String) = src.substringAfter("private fun $name(").substringBefore("\n    }\n")
+        val start = body("startLive")
+        assertTrue(start.indexOf("hold.take()") in 0 until start.indexOf("NativeLive(app)"))
+        for (end in listOf("stopLive", "abortLive")) assertTrue(end, body(end).substringAfter("finally").contains("hold.release()"))
+    }
+
+    @Test
     fun resetWaitsForAllSessions() {
         ModelHub.run { ModelHub.sessionStarted(); ModelHub.sessionStarted() }
         ModelHub.reset(); drain()

@@ -33,10 +33,17 @@
 
         <activity
             android:name=".tts.TtsActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/tts_title"
+            android:launchMode="singleTop"
             android:parentActivityName=".MainActivity"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- A client app opens this screen when the voice is not installed (docs/PROTOCOL.md). -->
+            <intent-filter>
+                <action android:name="uz.oqkabutar.speech.action.VOICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ui.LicencesActivity"

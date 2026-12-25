@@ -62,3 +62,33 @@ Open (unverified): if Android ever reports two current signers for Play's post-q
 ## v0.2.0 released (2026-12-23)
 
 Signed APK and AAB built by CI, published, served from the site. On an A25 with Kabutar 1.2.2 from Play, Kabutar shows the speech app as ready. Not tested: real dictation, sound quality, TTS during a call, API 24-27.
+
+## Reading aloud for client apps, apiVersion 5 (2026-12-25, not released)
+- `startSpeech(text, options, callback)` and `stopSpeech(session)` appended to `ISpeechService`; trust lists unchanged.
+  `CallerCheck.enforce` on both, session owned by the starting uid, at most 10000 characters, exactly one end event.
+- One voice at a time in the whole app (`tts/SpeechFloor`): this app's screen takes over from a client; a client gets
+  `busy` while the screen reads. Starting any recognition stops speech, also on this app's screen (`EngineLease`).
+- Stops on client death, unbind, audio focus loss and unplugged headphones. The client may hold the focus itself
+  (`{"focus":"client"}`) because Android 15+ can refuse it to a bound service.
+- `TtsActivity` is exported with the action `uz.oqkabutar.speech.action.VOICE`, so a client can offer the voice download.
+- JVM tests only (session rules, wire format, documented codes). NOT run on a phone, no real Binder call was made.
+
+## Automatic Uzbek download (2026-12-25, not released)
+- Opening the app, or the read-aloud screen from a client app, downloads the missing Uzbek recognition pack (VAD and
+  language id included) and voice, about 98 MB, on any network and without a question (owner's decision). The first-run
+  language dialog is gone; Settings -> Language models is unchanged. Rules: `MODELS.md`; code: `model/AutoInstall*.kt`.
+- Total size, progress and cancel on both screens. No new permission. sha256 check and atomic install are the old ones.
+- Deleting a pack or the voice is now remembered. Deletions made with 0.2.0 or older were not recorded, so after the
+  update those files are downloaded once more.
+- There is no foreground service: if Android ends the process in the background, the file in progress starts over at the
+  next open; finished files stay.
+- JVM tests only (what is missing, when it may start, progress, cancel, failure). NOT run on a phone.
+
+## Review fixes for the two entries above (2026-12-25, not released)
+- Recording on the app screen now holds the native models (`SessionHold`); the automatic download could free them.
+- A reading that starts while the last client unbinds, or after the service is destroyed, ends with `stopped`/`service`.
+- Broken transfers are `interrupted` (growing pause), disk errors `io`/`no_space`; cancel closes the connection.
+- Two copies of the read-aloud screen no longer disturb each other (`ScreenSlot`, `singleTop`); Play refuses while
+  something is being recorded.
+- Without a recognition model `transcribe` answers `engine_not_ready`, never the stub's test sentence.
+- JVM tests only, no phone run.

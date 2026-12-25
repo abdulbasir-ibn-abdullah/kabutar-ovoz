@@ -2,7 +2,6 @@
 // Copyright (C) 2026 kabutar-ovoz contributors
 package uz.oqkabutar.speech.tts
 
-import android.annotation.TargetApi
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
@@ -10,7 +9,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +20,8 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import uz.oqkabutar.speech.R
+import uz.oqkabutar.speech.engine.EngineLease
+import uz.oqkabutar.speech.model.AutoInstaller
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
@@ -35,10 +35,12 @@ import uz.oqkabutar.speech.ui.SystemInsets
  * asks to download the voice. Reading stops when the screen is left.
  */
 class TtsActivity : Activity() {
-    private companion object {
-        const val REQ_IMPORT = 1
-        const val MAX_TEXT = 10_000 // keeps the saved screen state well under Android's 1 MB limit
-        val VOICE_MB = (ModelCatalog.VOICE_UZ.size / 1_000_000).toInt()
+    companion object {
+        /** Lets a client app open this screen to install the voice (docs/PROTOCOL.md). Nothing else in the intent is read. */
+        const val ACTION_VOICE = "uz.oqkabutar.speech.action.VOICE"
+        private const val REQ_IMPORT = 1
+        private const val MAX_TEXT = 10_000 // keeps the saved screen state well under Android's 1 MB limit
+        private val VOICE_MB = (ModelCatalog.VOICE_UZ.download / 1_000_000).toInt()
     }
 
     private lateinit var status: TextView
@@ -46,11 +48,12 @@ class TtsActivity : Activity() {
     private lateinit var playButton: Button
     private lateinit var voiceButton: Button
 
-    private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private val focus by lazy { AudioFocus(this) { TtsSession.stop() } }
     private var hasFocus = false
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (TtsRules.stopsOnFocus(change)) TtsSession.stop()
-    }
+    private var voiceDialog: AlertDialog? = null
+    private var fresh = false // opened anew, not rotated or returned to
+    private val onInstallChange: () -> Unit = { render() }
+    private val onSessionChange: () -> Unit = { render() }
 
     /** Headphones pulled out or Bluetooth lost: do not continue aloud through the loudspeaker. */
     private val noisyReceiver = object : BroadcastReceiver() {
@@ -72,27 +75,50 @@ class TtsActivity : Activity() {
         voiceButton = findViewById(R.id.tts_voice)
         editor.filters = arrayOf(lengthLimit())
         playButton.setOnClickListener { onPlayPressed() }
-        voiceButton.setOnClickListener { showVoiceDialog() }
+        voiceButton.setOnClickListener { if (voiceIsComing()) AutoInstaller.cancel() else showVoiceDialog() }
         findViewById<Button>(R.id.tts_paste).setOnClickListener { paste() }
         findViewById<Button>(R.id.tts_clear).setOnClickListener { editor.setText("") }
+        fresh = savedInstanceState == null
     }
+
+    /** The missing voice is being downloaded by itself ([AutoInstaller]); the Voice button cancels that. */
+    private fun voiceIsComing() = AutoInstaller.bringsVoice && !ModelManager.hasVoice(this)
 
     override fun onStart() {
         super.onStart()
-        TtsSession.onChange = ::render
-        TtsSession.keepEngine()
+        AutoInstaller.screenStarted()
+        TtsSession.attach(onSessionChange)
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisyReceiver, filter, RECEIVER_NOT_EXPORTED) else registerReceiver(noisyReceiver, filter)
+        openedOrReturned()
+    }
+
+    /** singleTop: the client asked again while this screen was on top. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        fresh = true
+        openedOrReturned()
+    }
+
+    private fun openedOrReturned() {
+        val opened = fresh
+        fresh = false
+        val fromClient = intent?.action == ACTION_VOICE
+        // Any app can send this action, so it does not count as a new session: a recent cancel stays, the dialog opens.
+        AutoInstaller.opened(this, fresh = false, onInstallChange, mayStart = fromClient && TtsSession.state == State.Idle, voiceFirst = true)
         render()
+        // The voice does not come by itself (deleted or cancelled earlier), but the client's user asks for it now.
+        if (opened && fromClient && !ModelManager.hasVoice(this) && !voiceIsComing()) showVoiceDialog()
     }
 
     override fun onStop() {
         super.onStop()
+        AutoInstaller.left(onInstallChange)
+        AutoInstaller.screenStopped()
         unregisterReceiver(noisyReceiver)
-        TtsSession.onChange = null
-        TtsSession.stop()
+        TtsSession.detach(onSessionChange)
         dropFocus()
-        TtsSession.releaseEngineLater()
     }
 
     override fun onTrimMemory(level: Int) {
@@ -102,7 +128,7 @@ class TtsActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) TtsSession.releaseEngine()
+        if (isFinishing) TtsSession.closed()
     }
 
     override fun onNavigateUp(): Boolean {
@@ -123,13 +149,17 @@ class TtsActivity : Activity() {
             showVoiceDialog()
             return
         }
+        if (EngineLease.isHeld) { // the microphone (keyboard, client app) would hear the voice
+            toast(getString(R.string.tts_recording))
+            return
+        }
         val sentences = TtsText.chunks(editor.text.toString())
         if (sentences.isEmpty()) {
             toast(getString(R.string.tts_nothing))
             return
         }
         TtsRules.playIfGranted(
-            requestFocus(),
+            focus.request(),
             play = {
                 hasFocus = true
                 TtsSession.speak(this, sentences)
@@ -138,29 +168,10 @@ class TtsActivity : Activity() {
         )
     }
 
-    private fun requestFocus(): Int {
-        if (Build.VERSION.SDK_INT >= 26) return audio.requestAudioFocus(focusRequest())
-        @Suppress("DEPRECATION")
-        return audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-    }
-
-    /** Requests with the same listener are the same request for the system, so none has to be kept. */
-    @TargetApi(26)
-    private fun focusRequest() = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        .setAudioAttributes(AudioTrackSink.ATTRIBUTES)
-        .setWillPauseWhenDucked(true) // otherwise Android lowers the volume itself and does not tell us
-        .setOnAudioFocusChangeListener(focusListener)
-        .build()
-
     private fun dropFocus() {
         if (!hasFocus) return
         hasFocus = false
-        if (Build.VERSION.SDK_INT >= 26) {
-            audio.abandonAudioFocusRequest(focusRequest())
-        } else {
-            @Suppress("DEPRECATION")
-            audio.abandonAudioFocus(focusListener)
-        }
+        focus.drop()
     }
 
     private fun render() {
@@ -168,7 +179,8 @@ class TtsActivity : Activity() {
         val speaking = state == State.Preparing || state == State.Speaking
         if (!speaking) dropFocus()
         playButton.setText(if (speaking) R.string.tts_stop else R.string.tts_play)
-        playButton.isEnabled = TtsNative.available && (speaking || state == State.Idle)
+        playButton.isEnabled = TtsNative.available && (speaking || state == State.Idle) && !voiceIsComing()
+        voiceButton.setText(if (voiceIsComing()) R.string.cancel else R.string.tts_voice)
         voiceButton.isEnabled = TtsNative.available && state == State.Idle
         status.text = when (state) {
             is State.Downloading -> getString(R.string.tts_downloading, state.percent)
@@ -181,6 +193,7 @@ class TtsActivity : Activity() {
 
     private fun idleText(): String {
         if (!TtsNative.available) return getString(R.string.tts_unavailable)
+        if (voiceIsComing()) return AutoInstaller.progressText(this)
         return when (val problem = TtsSession.problem) {
             is Problem.Install -> getString(R.string.tts_install_failed, reason(problem.code))
             is Problem.Speech -> when (problem.code) {
@@ -188,12 +201,17 @@ class TtsActivity : Activity() {
                 "voice_not_loaded" -> getString(R.string.tts_voice_not_loaded)
                 else -> getString(R.string.tts_failed, problem.code)
             }
-            null -> if (ModelManager.hasVoice(this)) getString(R.string.tts_ready) else getString(R.string.tts_no_voice, VOICE_MB)
+            null -> when {
+                ModelManager.hasVoice(this) -> getString(R.string.tts_ready)
+                AutoInstaller.problem != null -> getString(R.string.tts_install_failed, reason(AutoInstaller.problem.orEmpty()))
+                else -> getString(R.string.tts_no_voice, VOICE_MB)
+            }
         }
     }
 
     private fun reason(code: String): String = when (code) {
         "network" -> getString(R.string.tts_no_network)
+        "interrupted" -> getString(R.string.tts_interrupted)
         "no_space" -> getString(R.string.tts_no_space)
         "unknown_file", "too_big" -> getString(R.string.tts_unknown_file)
         else -> code
@@ -210,7 +228,8 @@ class TtsActivity : Activity() {
             val items = arrayOf(getString(R.string.tts_download, VOICE_MB), getString(R.string.tts_from_file))
             builder.setItems(items) { _, which -> if (which == 0) TtsSession.download(this) else pickFile() }
         }
-        builder.show()
+        voiceDialog?.dismiss() // asked again while it is open
+        voiceDialog = builder.show()
     }
 
     /** Who made the voice, with working links (required by CC BY 4.0). */

@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.TextView
 import uz.oqkabutar.speech.MainActivity
 import uz.oqkabutar.speech.R
+import uz.oqkabutar.speech.model.AutoInstaller
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.SpeechPrefs
 import uz.oqkabutar.speech.ui.SystemInsets
@@ -51,6 +52,16 @@ class VoiceSetupActivity : Activity() {
         }
         val askNow = runCatching { intent.getBooleanExtra(EXTRA_REQUEST_MIC, false) }.getOrDefault(false)
         if (savedInstanceState == null && askNow && !hasMic()) requestMic()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AutoInstaller.screenStarted()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AutoInstaller.screenStopped()
     }
 
     override fun onResume() {

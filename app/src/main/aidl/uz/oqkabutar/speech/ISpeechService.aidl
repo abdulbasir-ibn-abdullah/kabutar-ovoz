@@ -17,7 +17,8 @@ import android.os.ParcelFileDescriptor;
 interface ISpeechService {
     // 1 (FIRST_CALL_TRANSACTION + 0): interfeys versiyasi. 1 — faqat transcribe; 2 — jonli sessiya (startStream...);
     //    3 — setStreamOptions (yozish davomida til/yozuv tanlovi); 4 — sertifikat ruxsat ro'yxati (har tranzaksiya,
-    //    apiVersion ham) + sessiyani faqat boshlagan uid boshqaradi + transcribe URI provayderi chaqiruvchiniki bo'lishi shart.
+    //    apiVersion ham) + sessiyani faqat boshlagan uid boshqaradi + transcribe URI provayderi chaqiruvchiniki bo'lishi shart;
+    //    5 — matnni ovoz chiqarib o'qish (startSpeech, stopSpeech).
     int apiVersion();
 
     // 2 (FIRST_CALL_TRANSACTION + 1): audio faylni matnga o'giradi (sinxron, chaqiruvchi fon oqimida chaqirsin).
@@ -64,4 +65,24 @@ interface ISpeechService {
     //   Keyin doim {"t":"mode","auto":true|false,"lang":"uz"} hodisasi — haqiqiy holat (til aniqlash modeli yo'q
     //   bo'lsa auto=false). Qo'lda tanlangan tilning modeli yo'q bo'lsa {"t":"pack_missing","lang":".."}.
     void setStreamOptions(String session, String options);
+
+    // --- apiVersion >= 5: matnni ovoz chiqarib o'qish (o'zbekcha ovoz) ---
+
+    // 7 (FIRST_CALL_TRANSACTION + 6): o'qishni boshlaydi va darhol qaytadi. Bir vaqtda bitta o'qish; shu uid'ning yangi
+    //   so'rovi avvalgisini almashtiradi.
+    //   text     — ko'pi bilan 10000 belgi (UTF-16), ortig'i too_long.
+    //   options  — JSON yoki null: {"focus":"service|client"} (client — audio fokusni chaqiruvchining o'zi olgan).
+    //   callback — ISpeechCallback binder'i.
+    // Javob: {"ok":true,"session":"<id>"}
+    //        {"ok":false,"error":"<kod>"}  kodlar: bad_args, too_long, tts_unavailable, no_voice, nothing_to_read, busy,
+    //                                      recording, audio_busy (hodisa kelmaydi)
+    // Hodisalar (javobdan OLDIN ham kelishi mumkin); oxirgi uchtasidan aynan bittasi keladi va u — oxirgisi:
+    //   {"t":"started","session":"<id>"}
+    //   {"t":"done","session":"<id>"}
+    //   {"t":"stopped","session":"<id>","reason":"client|replaced|audio_focus|headphones|recording|app|service"}
+    //   {"t":"error","session":"<id>","error":"voice_damaged|audio_output|engine_failed"}
+    String startSpeech(String text, String options, IBinder callback);
+
+    // 8 (FIRST_CALL_TRANSACTION + 7): ovozni darhol to'xtatadi ("stopped" keladi). Noma'lum/tugagan sessiya — e'tiborsiz.
+    void stopSpeech(String session);
 }

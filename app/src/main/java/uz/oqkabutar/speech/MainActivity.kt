@@ -17,6 +17,7 @@ import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -26,6 +27,7 @@ import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.engine.EngineProvider
 import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.engine.ModelHub
+import uz.oqkabutar.speech.engine.SessionHold
 import uz.oqkabutar.speech.engine.TinyAsrNative
 import uz.oqkabutar.speech.ime.VoiceSetupActivity
 import uz.oqkabutar.speech.live.LiveEditText
@@ -33,6 +35,7 @@ import uz.oqkabutar.speech.live.LiveEvent
 import uz.oqkabutar.speech.live.LiveRecognizer
 import uz.oqkabutar.speech.live.LiveTextInserter
 import uz.oqkabutar.speech.live.NativeLive
+import uz.oqkabutar.speech.model.AutoInstaller
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import uz.oqkabutar.speech.model.ModelPack
@@ -64,6 +67,7 @@ class MainActivity : Activity() {
     /** Bitta jonli yozish. [rec] faqat ModelHub.worker oqimida o'qiladi/yoziladi. */
     private class LiveRun {
         var rec: LiveRecognizer? = null
+        val hold = SessionHold() // yozish tugamaguncha model bo'shatilmaydi (avtomatik yuklash uni yangilashi mumkin)
         var auto = false
         var lease: LeaseSlot.Lease? = null
         var endNote = 0 // to'xtagandan keyin holat qatorida ko'rsatiladigan xabar (0 — yo'q)
@@ -77,6 +81,12 @@ class MainActivity : Activity() {
     private lateinit var editor: LiveEditText
     private lateinit var statusView: TextView
     private lateinit var inserter: LiveTextInserter
+
+    private lateinit var installRow: View
+    private lateinit var installText: TextView
+    private var fresh = false // ekran yangi ochildi (burilish yoki qaytish emas)
+    private var installing = false // avtomatik yuklash ekranda ko'rsatilyapti
+    private val onInstallChange: () -> Unit = { renderInstall() }
 
     private var busy = false // model yuklanmoqda/o'rnatilmoqda
     private var mic: MicStream? = null
@@ -113,16 +123,36 @@ class MainActivity : Activity() {
             inserter.end()
             editor.setText("")
         }
+        installRow = findViewById(R.id.install_row)
+        installText = findViewById(R.id.install_text)
+        findViewById<Button>(R.id.install_cancel).setOnClickListener { AutoInstaller.cancel() }
+        fresh = savedInstanceState == null
         showIdle()
-        // Birinchi ishga tushish: model hali yo'q bo'lsa tilni so'raymiz (bir marta). Native kutubxonasiz build'da
-        // (stub) so'ramaymiz — modelni ishlatib bo'lmaydi.
-        if (TinyAsrNative.available && ModelManager.installedPack(this) == null && !ModelManager.wasAsked(this)) {
-            ModelManager.markAsked(this)
-            showModelDialog()
-        } else {
-            preload()
-            if (savedInstanceState == null) openModelsIfAsked(intent)
-        }
+        preload()
+    }
+
+    /** O'zbekcha model va ovoz yetishmasa so'ramasdan yuklanadi (egasi, 2026-12-25); boshqa tillar — sozlamalarda. */
+    override fun onStart() {
+        super.onStart()
+        AutoInstaller.screenStarted()
+        val opened = fresh
+        fresh = false
+        AutoInstaller.opened(this, opened, onInstallChange, mayStart = !busy)
+        renderInstall()
+        if (opened) openModelsIfAsked(intent)
+    }
+
+    private fun renderInstall() {
+        val percent = AutoInstaller.percent
+        installRow.visibility = if (percent != null) View.VISIBLE else View.GONE
+        if (percent != null) installText.text = AutoInstaller.progressText(this)
+        val ended = installing && percent == null
+        val began = !installing && percent != null
+        installing = percent != null
+        if (busy || listening) return
+        if (ended) preload()
+        if (ended || began) showIdle()
+        AutoInstaller.problem?.let { statusView.text = getString(R.string.model_failed, it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -131,8 +161,11 @@ class MainActivity : Activity() {
     }
 
     private fun openModelsIfAsked(intent: Intent) {
-        if (runCatching { intent.getBooleanExtra(EXTRA_OPEN_MODELS, false) }.getOrDefault(false)) showModelDialog()
+        if (runCatching { intent.getBooleanExtra(EXTRA_OPEN_MODELS, false) }.getOrDefault(false) && !waitingForUzbek()) showModelDialog()
     }
+
+    /** Hali birorta til yo'q, lekin o'zbekchasi yuklanyapti: til so'rash shart emas. */
+    private fun waitingForUzbek() = AutoInstaller.bringsSpeech && ModelManager.installedPack(this) == null
 
     /** Modellarni fonda oldindan yuklaydi — birinchi "Gapirish" kutib qolmasin. */
     private fun preload() {
@@ -160,8 +193,8 @@ class MainActivity : Activity() {
             return
         }
         if (!TinyAsrNative.available || ModelManager.installedPack(this) == null) {
-            statusView.setText(R.string.status_no_model)
-            if (TinyAsrNative.available) showModelDialog()
+            statusView.setText(if (waitingForUzbek()) R.string.auto_wait else R.string.status_no_model)
+            if (TinyAsrNative.available && !waitingForUzbek()) showModelDialog()
             return
         }
         if (!hasMicPermission()) {
@@ -186,6 +219,7 @@ class MainActivity : Activity() {
         //    bo'laklari shu vazifadan KEYIN bajariladi, birinchi so'zlar yo'qolmaydi.
         ModelHub.worker.execute {
             try {
+                r.hold.take()
                 val native = NativeLive(app)
                 r.auto = native.detector != null
                 // Oxirgi til modeli o'chirilgan bo'lishi mumkin — o'rnatilganlaridan birinchisi.
@@ -264,6 +298,8 @@ class MainActivity : Activity() {
                 } catch (e: Exception) {
                     Log.w(TAG, "live_finish failed: ${e.javaClass.simpleName}")
                     rec?.cancel()
+                } finally {
+                    r.hold.release()
                 }
                 main.post { finishUi(r) }
             }
@@ -278,8 +314,12 @@ class MainActivity : Activity() {
         thread(name = "speech-abort") {
             m?.stop()
             ModelHub.worker.execute {
-                r.rec?.cancel()
-                r.rec = null
+                try {
+                    r.rec?.cancel()
+                } finally {
+                    r.rec = null
+                    r.hold.release()
+                }
             }
         }
         finishUi(r)
@@ -319,6 +359,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        AutoInstaller.left(onInstallChange)
+        AutoInstaller.screenStopped()
         // Ekran yopilsa yozish to'xtaydi (fon yozuvi yo'q); yozilgan matn qoladi.
         if (listening && !stopping) stopLive()
     }
@@ -508,7 +550,7 @@ class MainActivity : Activity() {
         val packs = ModelManager.installedPacks(this)
         statusView.text = when {
             !TinyAsrNative.available -> getString(R.string.status_idle, EngineProvider.describe(applicationContext))
-            packs.isEmpty() -> getString(R.string.status_no_model)
+            packs.isEmpty() -> getString(if (waitingForUzbek()) R.string.auto_wait else R.string.status_no_model)
             else -> getString(R.string.status_ready, packs.joinToString(" + ") { packLabel(it) })
         }
     }

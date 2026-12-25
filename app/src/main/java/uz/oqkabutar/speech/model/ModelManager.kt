@@ -7,10 +7,12 @@ import android.net.Uri
 import android.util.Log
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipException
 
 /**
  * Model fayllari: ilovaning shaxsiy papkasi `files/models/` (boshqa ilovalar ko'rmaydi, zaxiraga tushmaydi).
@@ -21,7 +23,7 @@ object ModelManager {
     private const val TAG = "KabutarSpeech"
     private const val PREFS = "speech_models"
     private const val KEY_PACK = "pack"
-    private const val KEY_ASKED = "asked"
+    private const val KEY_REMOVED = "removed_" // + file name: deleted by the user, never downloaded by itself
 
     class ModelException(val code: String) : Exception(code)
 
@@ -39,7 +41,7 @@ object ModelManager {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun isPresent(ctx: Context, f: ModelFile): Boolean = File(dir(ctx), f.name).let { it.isFile && it.length() == f.size }
+    fun isPresent(ctx: Context, f: ModelFile): Boolean = File(dir(ctx), f.name).let { it.isFile && it.length() == f.size }
 
     /** Asosiy (birinchi tanlangan) va fayllari to'liq bo'lgan model, yoki null. Fayl tanish shuni ishlatadi. */
     fun installedPack(ctx: Context): ModelPack? {
@@ -59,38 +61,45 @@ object ModelManager {
     fun vadFile(ctx: Context) = File(dir(ctx), ModelCatalog.VAD.name)
     fun lidFile(ctx: Context) = File(dir(ctx), ModelCatalog.LID.name)
 
-    // --- Text-to-speech voice: one optional file, downloaded only when the user asks for it (TtsActivity) ---
+    /** Did the user delete this file on purpose? Installing it again forgets that. */
+    fun isRemoved(ctx: Context, f: ModelFile): Boolean = prefs(ctx).getBoolean(KEY_REMOVED + f.name, false)
+
+    private fun setRemoved(ctx: Context, f: ModelFile, removed: Boolean) =
+        prefs(ctx).edit().apply { if (removed) putBoolean(KEY_REMOVED + f.name, true) else remove(KEY_REMOVED + f.name) }.apply()
+
+    // --- Text-to-speech voice: one optional file (TtsActivity, AutoInstaller) ---
 
     fun file(ctx: Context, f: ModelFile) = File(dir(ctx), f.name)
     fun hasVoice(ctx: Context): Boolean = isPresent(ctx, ModelCatalog.VOICE_UZ)
-    fun deleteVoice(ctx: Context) = file(ctx, ModelCatalog.VOICE_UZ).delete()
+
+    fun deleteVoice(ctx: Context) {
+        setRemoved(ctx, ModelCatalog.VOICE_UZ, true)
+        file(ctx, ModelCatalog.VOICE_UZ).delete()
+    }
 
     /** For a voice that did not load (background thread). True: the file was damaged and is gone now. */
     fun deleteVoiceIfDamaged(ctx: Context): Boolean = store(ctx).deleteIfDamaged(ModelCatalog.VOICE_UZ)
 
     /** Background thread. Error codes as in [download]. */
-    fun downloadVoice(ctx: Context, progress: (Int) -> Unit) {
-        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VOICE_UZ), progress) }
+    fun downloadVoice(ctx: Context, signal: CancelSignal = CancelSignal(), progress: (Int) -> Unit) {
+        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VOICE_UZ), signal, progress) }
         progress(100)
     }
 
     /** Paket modelini o'chiradi (VAD/tinylid boshqa paketga ham kerak — qoladi). */
     fun delete(ctx: Context, pack: ModelPack) {
+        setRemoved(ctx, pack.asr, true)
         File(dir(ctx), pack.asr.name).delete()
         if (prefs(ctx).getString(KEY_PACK, null) == pack.id) prefs(ctx).edit().remove(KEY_PACK).apply()
     }
 
-    /** Birinchi ishga tushishda tanlov oynasi bir marta chiqadi. */
-    fun wasAsked(ctx: Context) = prefs(ctx).getBoolean(KEY_ASKED, false)
-    fun markAsked(ctx: Context) = prefs(ctx).edit().putBoolean(KEY_ASKED, true).apply()
-
     /**
      * Serverdan yuklaydi (fon oqimida chaqiring): paket modeli + yetishmayotgan VAD va tinylid. progress(0..100).
      * Asosiy paket hali yo'q bo'lsa shu paket asosiy bo'ladi.
-     * Xato kodlari: http_<kod>, network, no_space, too_big, bad_checksum.
+     * Xato kodlari: http_<kod>, network (ulanmadi), interrupted (yarmida uzildi), no_space, io (disk), too_big, bad_checksum.
      */
-    fun download(ctx: Context, pack: ModelPack, progress: (Int) -> Unit) {
-        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), progress) }
+    fun download(ctx: Context, pack: ModelPack, signal: CancelSignal = CancelSignal(), progress: (Int) -> Unit) {
+        store(ctx).exclusive { downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID, pack.asr), signal, progress) }
         if (installedPackOrNull(ctx) == null) select(ctx, pack)
         progress(100)
     }
@@ -103,7 +112,7 @@ object ModelManager {
     fun ensureLid(ctx: Context): Boolean = store(ctx).exclusive {
         if (hasLid(ctx)) return@exclusive true
         try {
-            downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID)) {}
+            downloadFiles(ctx, listOf(ModelCatalog.VAD, ModelCatalog.LID), CancelSignal()) {}
             Log.i(TAG, "model_download lid_ready")
             hasLid(ctx)
         } catch (e: Exception) {
@@ -112,12 +121,20 @@ object ModelManager {
         }
     }
 
-    private fun downloadFiles(ctx: Context, wanted: List<ModelFile>, progress: (Int) -> Unit) {
+    /** Reading failed after the server had answered. Disk errors have their own code already ([ModelStore]). */
+    internal fun transferCode(e: Exception): String = when (e) {
+        is ZipException -> "bad_checksum" // not our file at all; trying again soon would only cost data
+        is IOException -> "interrupted"
+        else -> "error"
+    }
+
+    private fun downloadFiles(ctx: Context, wanted: List<ModelFile>, signal: CancelSignal, progress: (Int) -> Unit) {
         val files = wanted.filter { !isPresent(ctx, it) }
         if (files.isNotEmpty()) store(ctx).requireSpace(files.sumOf { it.size })
         val total = files.sumOf { it.size }.coerceAtLeast(1)
         var done = 0L
         for (f in files) {
+            progress((done * 100 / total).toInt()) // also lets a cancelled download end before it connects
             val url = URL(f.baseUrl + f.remote)
             Log.i(TAG, "model_download start file=${f.name}")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -126,6 +143,7 @@ object ModelManager {
                 instanceFollowRedirects = true
             }
             try {
+                signal.onCancel { conn.disconnect() } // wakes a connect or read that would wait up to 30 s
                 val code = try {
                     conn.responseCode
                 } catch (e: Exception) {
@@ -137,13 +155,15 @@ object ModelManager {
                     val input = if (f.remote.endsWith(".gz")) GZIPInputStream(BufferedInputStream(raw), 64 * 1024) else raw
                     store(ctx).install(input, listOf(f), "bad_checksum") { written -> progress(((base + written) * 100 / total).toInt()) }
                 }
+                setRemoved(ctx, f, false)
                 done += f.size
             } catch (e: ModelException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "model_download failed", e)
-                throw ModelException("network")
+                throw ModelException(transferCode(e))
             } finally {
+                signal.onCancel(null)
                 conn.disconnect()
             }
         }
@@ -163,6 +183,7 @@ object ModelManager {
             val input: InputStream = if (gz) GZIPInputStream(bin, 64 * 1024) else bin
             store(ctx).install(input, expected, "unknown_file")
         } ?: throw ModelException("unreadable")
+        setRemoved(ctx, match, false)
         ModelCatalog.PACKS.firstOrNull { it.asr == match }?.let { if (installedPackOrNull(ctx) == null) select(ctx, it) }
         Log.i(TAG, "model_import file=${match.name}")
         match

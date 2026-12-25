@@ -17,6 +17,8 @@ import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.engine.EngineProvider
 import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.model.ModelManager
+import uz.oqkabutar.speech.tts.TtsFloor
+import uz.oqkabutar.speech.tts.TtsSession
 import java.util.concurrent.locks.ReentrantLock
 
 /**
@@ -30,7 +32,7 @@ import java.util.concurrent.locks.ReentrantLock
 class SpeechService : Service() {
     companion object {
         const val TAG = "KabutarSpeech"
-        const val API_VERSION = 4 // 2 — jonli sessiya; 3 — setStreamOptions; 4 — sertifikat ruxsat ro'yxati + sessiya egasi tekshiruvi
+        const val API_VERSION = 5 // 2 — jonli sessiya; 3 — setStreamOptions; 4 — sertifikat ruxsat ro'yxati + sessiya egasi tekshiruvi; 5 — startSpeech/stopSpeech
         private const val MAX_SECONDS = 5 * 60 // 5 daqiqadan uzun ovoz rad etiladi (too_long); natija massivi ~19 MB
     }
 
@@ -41,6 +43,9 @@ class SpeechService : Service() {
     private val streamLock = Any()
     private var stream: LiveStream? = null
     private var streamLease: LeaseSlot.Lease? = null // dvigatel o'rni (ilova ekrani va klaviatura bilan umumiy)
+
+    /** Xabarni ovoz chiqarib o'qish (startSpeech/stopSpeech). */
+    private val speechDesk by lazy { SpeechDesk(PhoneSpeechOutput(this), TtsFloor) { EngineLease.isHeld } }
 
     override fun onCreate() {
         super.onCreate()
@@ -57,7 +62,18 @@ class SpeechService : Service() {
         Log.i(TAG, "service_unbind")
         // Chaqiruvchi uzildi — jonli sessiya natijasiz to'xtaydi.
         synchronized(streamLock) { stream }?.let { cancelSession(it) }
+        speechDesk.stopAll("service")
         return false
+    }
+
+    override fun onDestroy() {
+        speechDesk.close()
+        super.onDestroy()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        TtsSession.onTrimMemory(level)
     }
 
     private val binder = object : ISpeechService.Stub() {
@@ -148,6 +164,16 @@ class SpeechService : Service() {
             val who = CallerCheck.enforce(this@SpeechService)
             val opts = runCatching { JSONObject(options ?: "{}") }.getOrNull() ?: return
             current(who, session)?.setOptions(opts)
+        }
+
+        override fun startSpeech(text: String?, options: String?, callback: IBinder?): String {
+            val who = CallerCheck.enforce(this@SpeechService)
+            return speechDesk.start(who.uid, text, options, callback?.let(::BinderSpeechClient))
+        }
+
+        override fun stopSpeech(session: String?) {
+            val who = CallerCheck.enforce(this@SpeechService)
+            speechDesk.stop(who.uid, session)
         }
     }
 

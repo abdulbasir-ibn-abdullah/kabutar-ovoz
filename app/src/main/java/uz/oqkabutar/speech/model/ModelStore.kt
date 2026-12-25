@@ -3,6 +3,7 @@
 package uz.oqkabutar.speech.model
 
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
@@ -10,6 +11,7 @@ import java.security.MessageDigest
 class ModelStore(val dir: File, private val freeSpace: () -> Long = { dir.usableSpace }) {
     companion object {
         const val SPACE_RESERVE = 20L * 1024 * 1024
+        private const val NEARLY_FULL = 1024L * 1024
         private const val PART = ".part"
         private const val BUFFER = 64 * 1024
         private const val REPORT_EVERY = 512 * 1024
@@ -34,7 +36,7 @@ class ModelStore(val dir: File, private val freeSpace: () -> Long = { dir.usable
      * (size and sha256); otherwise throws [mismatchCode], or too_big. Returns the recognized file.
      */
     fun install(input: InputStream, expected: List<ModelFile>, mismatchCode: String, onBytes: (Long) -> Unit = {}): ModelFile {
-        val part = File.createTempFile("install", PART, dir)
+        val part = disk { File.createTempFile("install", PART, dir) }
         try {
             val sha = copyHashed(input, part, expected.maxOf { it.size }, onBytes)
             val match = expected.firstOrNull { it.sha256 == sha && it.size == part.length() }
@@ -67,7 +69,7 @@ class ModelStore(val dir: File, private val freeSpace: () -> Long = { dir.usable
         val md = MessageDigest.getInstance("SHA-256")
         var written = 0L
         var lastReport = 0L
-        out.outputStream().use { os ->
+        disk { out.outputStream() }.use { os ->
             val buf = ByteArray(BUFFER)
             while (true) {
                 val n = input.read(buf)
@@ -75,15 +77,22 @@ class ModelStore(val dir: File, private val freeSpace: () -> Long = { dir.usable
                 written += n
                 if (written > maxBytes) throw ModelManager.ModelException("too_big")
                 md.update(buf, 0, n)
-                os.write(buf, 0, n)
+                disk { os.write(buf, 0, n) }
                 if (written - lastReport > REPORT_EVERY) {
                     lastReport = written
                     onBytes(written)
                 }
             }
-            os.fd.sync() // the data must be on disk before the rename makes it "installed"
+            disk { os.fd.sync() } // the data must be on disk before the rename makes it "installed"
         }
         return md.hex()
+    }
+
+    /** A disk problem gets its own code, so that it is not taken for a lost connection (reading errors stay as they are). */
+    private inline fun <T> disk(work: () -> T): T = try {
+        work()
+    } catch (e: IOException) {
+        throw ModelManager.ModelException(if (freeSpace() < NEARLY_FULL) "no_space" else "io")
     }
 
     private fun MessageDigest.hex() = digest().joinToString("") { "%02x".format(it) }

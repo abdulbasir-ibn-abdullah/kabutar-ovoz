@@ -88,7 +88,7 @@ Full description (max 4000):
     • The microphone is used only while you record.
 
     Good to know
-    • On first use, download a language model (about 33–39 MB each). The Uzbek voice for read-aloud is a separate download of about 58 MB.
+    • On first open the app downloads Uzbek (speech and voice, about 98 MB) by itself; you can cancel it. Russian/English is a separate download of about 33 MB.
     • Needs a 64-bit ARM phone with Android 7.0 or newer.
     • Recognition makes mistakes, especially with noise. Check important text.
 
@@ -156,7 +156,7 @@ Full description:
     • Mikrofon faqat yozib olish paytida ishlatiladi.
 
     Bilib qo‘ying
-    • Birinchi marta til modelini yuklab oling (har biri taxminan 33–39 MB). O‘qib berish ovozi alohida, taxminan 58 MB.
+    • Birinchi ochilganda o‘zbekcha (nutq va ovoz, taxminan 98 MB) o‘zi yuklanadi, bekor qilish mumkin. Ruscha/inglizcha alohida, taxminan 33 MB.
     • 64-bitli ARM protsessorli, Android 7.0 yoki yangiroq telefon kerak.
     • Tanishda xato bo‘lishi mumkin, ayniqsa shovqinda. Muhim matnni tekshiring.
 
@@ -220,8 +220,8 @@ The system permission dialog is shown when the user first taps the microphone. I
     state), is not stored and is not transmitted. There is no background recording.
 
 ### Other forms
-- App access: all functions are available without an account. Reviewer note: "Tap Speak, allow the microphone, choose
-  a language and wait for the model download (about 40 MB). Read aloud: tap Read text aloud, Voice, download (58 MB).
+- App access: all functions are available without an account. Reviewer note: "On first open the app downloads
+  the Uzbek models by itself (about 98 MB); wait for it, tap Speak and allow the microphone. Read aloud: tap Read text aloud.
   Keyboard: Settings > Voice keyboard."
 - Ads: none. Government, financial, health, news: no. Content rating: utility, no user-generated content shared by
   the app. Target audience: 13 and over (selecting children adds the Families requirements).
@@ -243,7 +243,8 @@ The system permission dialog is shown when the user first taps the microphone. I
 
     Data we collect. The app has no accounts, ads, analytics or tracking and sends us no personal data.
 
-    Downloads. To download language models and the voice, the app requests files from oq-kabutar.uz over HTTPS. Like
+    Downloads. When you open the app, it downloads the missing Uzbek language model and voice from oq-kabutar.uz over
+    HTTPS by itself (you can cancel); other languages only when you choose them. Like
     any web server, ours records your IP address, the time, the file and your Android version and device model. These
     logs are used only to deliver files and protect the server, and are deleted after <N days>.
 
@@ -267,7 +268,8 @@ The system permission dialog is shown when the user first taps the microphone. I
 
     Yig‘iladigan ma’lumot. Akkaunt, reklama, analitika va kuzatuv yo‘q; ilova bizga shaxsiy ma’lumot yubormaydi.
 
-    Yuklab olish. Til modellari va ovoz oq-kabutar.uz serveridan HTTPS orqali olinadi. Har qanday veb-server kabi u
+    Yuklab olish. Ilova ochilganda yetishmayotgan o‘zbekcha model va ovoz oq-kabutar.uz serveridan HTTPS orqali o‘zi
+    yuklanadi (bekor qilish mumkin), boshqa tillar faqat siz tanlaganda. Har qanday veb-server kabi u
     IP manzil, vaqt, fayl nomi, Android versiyasi va qurilma modelini qayd etadi. Bu jurnal faqat faylni yetkazish va
     serverni himoya qilish uchun ishlatiladi va <N kun>dan keyin o‘chiriladi.
 

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.model.ModelCatalog
 import uz.oqkabutar.speech.model.ModelManager
 import kotlin.concurrent.thread
@@ -41,15 +42,34 @@ object TtsSession {
     var problem: Problem? = null
         private set
 
-    var onChange: (() -> Unit)? = null
+    private val screen = ScreenSlot()
+
+    /** From onStart. A reading that another copy of the screen started ends: its sound belongs to that copy. */
+    fun attach(onChange: () -> Unit) {
+        if (screen.attach(onChange)) stop()
+        keepEngine()
+    }
+
+    /** From onStop. Does nothing if a newer copy of the screen has taken over. */
+    fun detach(onChange: () -> Unit) {
+        if (!screen.detach(onChange)) return
+        stop()
+        releaseEngineLater()
+    }
+
+    /** The screen was closed for good. */
+    fun closed() {
+        if (screen.isEmpty) releaseEngine()
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var speaker: TtsSpeaker? = null
+    private var turn: SpeechFloor.Turn? = null
 
     private fun set(next: State, failure: Problem? = null) {
         state = next
         problem = failure
-        onChange?.invoke()
+        screen.notifyOwner()
     }
 
     // --- Voice file ---
@@ -81,6 +101,7 @@ object TtsSession {
 
     fun deleteVoice(ctx: Context) {
         if (state != State.Idle) return
+        TtsFloor.interrupt("app") // a client app may be using it
         ModelManager.deleteVoice(ctx)
         releaseEngine()
         set(State.Idle)
@@ -94,28 +115,23 @@ object TtsSession {
         val app = ctx.applicationContext
         val run = TtsSpeaker(TtsEngine(app), ::AudioTrackSink)
         speaker = run
+        // The user pressed Play here, so a client app that is reading goes silent.
+        turn = TtsFloor.take { main.post { if (speaker === run) stop() } }
+        if (EngineLease.isHeld) { // a recording began just now; it interrupts only turns taken before it
+            stop()
+            return
+        }
         set(State.Preparing)
         TtsEngine.worker.execute {
-            val error = runCatching {
-                run.speak(sentences) { main.post { if (speaker === run) set(State.Speaking) } }
-            }.exceptionOrNull()
-            // Only the class: a message could, in theory, quote the text.
-            if (error != null) Log.w(TAG, "tts_failed ${error.javaClass.simpleName}")
-            val code = error?.let { speechCode(app, it) }
+            val code = TtsJob.run(app, run, sentences) { main.post { if (speaker === run) set(State.Speaking) } }
             main.post {
                 if (speaker === run) {
                     speaker = null
+                    TtsFloor.release(turn)
                     set(State.Idle, code?.let { Problem.Speech(it) })
                 }
             }
         }
-    }
-
-    /** Engine thread. A voice that does not load may be a damaged file: then it is deleted, so it can be reinstalled. */
-    private fun speechCode(app: Context, error: Throwable): String {
-        val code = (error as? IllegalStateException)?.message ?: return "error"
-        val damaged = code == "voice_not_loaded" && runCatching { ModelManager.deleteVoiceIfDamaged(app) }.getOrDefault(false)
-        return if (damaged) "voice_damaged" else code
     }
 
     /** Silence at once; the engine thread finishes its current sentence in the background. */
@@ -123,6 +139,7 @@ object TtsSession {
         val run = speaker ?: return
         speaker = null
         run.stop()
+        TtsFloor.release(turn)
         set(State.Idle)
     }
 

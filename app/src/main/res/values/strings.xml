@@ -59,4 +59,9 @@
     <string name="delete_confirm">Delete the %1$s model?</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
+    <!-- Automatic download of Uzbek when the app is opened -->
+    <string name="auto_downloading">Downloading Uzbek: speech and voice (%1$d MB)… %2$d%%</string>
+    <string name="auto_downloading_speech">Downloading Uzbek speech recognition (%1$d MB)… %2$d%%</string>
+    <string name="auto_downloading_voice">Downloading the Uzbek voice (%1$d MB)… %2$d%%</string>
+    <string name="auto_wait">Uzbek is being downloaded. You can speak as soon as it is ready.</string>
 </resources>

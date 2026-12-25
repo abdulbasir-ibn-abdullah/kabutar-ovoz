@@ -12,6 +12,30 @@
         android:layout_height="wrap_content"
         android:textAppearance="?android:attr/textAppearanceSmall" />
 
+    <!-- O'zbekcha model va ovoz avtomatik yuklanayotganda ko'rinadi. -->
+    <LinearLayout
+        android:id="@+id/install_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/install_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textAppearance="?android:attr/textAppearanceSmall" />
+
+        <Button
+            android:id="@+id/install_cancel"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/cancel" />
+    </LinearLayout>
+
     <!-- Tahrirlanadigan maydon: jonli matn kursor joyiga yoziladi, tizim klaviaturasi bilan tuzatiladi. -->
     <uz.oqkabutar.speech.live.LiveEditText
         android:id="@+id/result_text"
