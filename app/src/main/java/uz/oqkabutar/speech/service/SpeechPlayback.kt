@@ -2,6 +2,7 @@
 // Copyright (C) 2026 kabutar-ovoz contributors
 package uz.oqkabutar.speech.service
 
+import uz.oqkabutar.speech.tts.SpeechFloor
 import java.util.UUID
 
 /**
@@ -10,6 +11,11 @@ import java.util.UUID
  */
 internal class SpeechPlayback(val ownerUid: Int, private val send: (String) -> Unit) {
     val id: String = UUID.randomUUID().toString()
+
+    /** Its place on the floor; a successor frees it without waiting for the clean-up of this session. */
+    @Volatile var turn: SpeechFloor.Turn? = null
+
+    val hasEnded: Boolean get() = synchronized(this) { ended }
 
     private val cleanups = ArrayDeque<() -> Unit>()
     private var ended = false

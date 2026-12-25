@@ -24,6 +24,7 @@ class SpeechDeskTest {
         var duringAcquire: () -> Unit = {}
         var audioHeld = 0
         var focusRequested: Boolean? = null
+        var whileFreeing: () -> Unit = {}
         lateinit var loseAudio: (String) -> Unit
         val runs = ArrayList<Run>()
 
@@ -34,7 +35,7 @@ class SpeechDeskTest {
             if (refuseAudio) return null
             loseAudio = onLost
             audioHeld++
-            return { audioHeld-- }
+            return { audioHeld--; whileFreeing() }
         }
         override fun speak(sentences: List<String>, onStart: () -> Unit, onEnd: (String?) -> Unit): () -> Unit {
             val run = Run(sentences, onStart, onEnd)
@@ -207,6 +208,22 @@ class SpeechDeskTest {
         assertEvents(client, mapOf("t" to "stopped", "session" to id, "reason" to "recording"))
         assertTrue(out.runs.isEmpty())
         assertEverythingFreed()
+    }
+
+    @Test fun `a new message just as the old reading ends is never refused`() {
+        for (end in listOf<() -> Unit>({ out.runs.last().onEnd(null) }, { out.loseAudio("audio_focus") })) {
+            startOk()
+            var reply: JSONObject? = null
+            // Another thread asks while the finished session is still being cleaned up.
+            out.whileFreeing = {
+                out.whileFreeing = {}
+                kotlin.concurrent.thread { reply = start(to = FakeClient()) }.join()
+            }
+            end()
+            assertTrue("$reply", reply!!.getBoolean("ok"))
+            desk.stop(owner, reply!!.getString("session"))
+        }
+        assertEquals("busy only while somebody really reads", true, start(uid = other).getBoolean("ok"))
     }
 
     @Test fun `the client may start again from inside the end event`() {

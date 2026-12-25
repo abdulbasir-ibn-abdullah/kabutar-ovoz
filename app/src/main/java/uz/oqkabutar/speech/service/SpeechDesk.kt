@@ -52,8 +52,9 @@ class SpeechDesk(private val output: SpeechOutput, private val floor: SpeechFloo
         val sentences = TtsText.chunks(text)
         if (sentences.isEmpty()) return refused("nothing_to_read")
         current.get()?.let { old ->
-            if (!TrustPolicy.sessionOwnerAllowed(uid, old.ownerUid)) return refused("busy")
+            if (!old.hasEnded && !TrustPolicy.sessionOwnerAllowed(uid, old.ownerUid)) return refused("busy")
             old.stop("replaced")
+            floor.release(old.turn) // it may be ending on another thread right now, with the turn still taken
         }
         val playback = SpeechPlayback(uid, client::send)
         val code = try {
@@ -74,14 +75,17 @@ class SpeechDesk(private val output: SpeechOutput, private val floor: SpeechFloo
     }
 
     private fun prepare(playback: SpeechPlayback, client: SpeechClient, clientHoldsFocus: Boolean): String? {
+        // Added first, so it runs last: until then the next request finds this session and frees its turn itself.
+        playback.onEnd { current.compareAndSet(playback, null) }
         val turn = floor.tryTake(playback::stop) ?: return "busy"
+        playback.turn = turn
         playback.onEnd { floor.release(turn) }
         // After taking the turn: a recording that starts now interrupts it, an earlier one is seen here.
         if (isRecording()) return "recording"
         playback.onEnd(client.linkToDeath { playback.stop("client") } ?: return "bad_args")
         playback.onEnd(output.acquireAudio(!clientHoldsFocus, playback::stop) ?: return "audio_busy")
         current.set(playback)
-        playback.onEnd { current.compareAndSet(playback, null) }
+        if (playback.hasEnded) current.compareAndSet(playback, null) // its clean-up came before the line above
         return null
     }
 
