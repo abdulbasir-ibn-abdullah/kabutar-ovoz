@@ -27,6 +27,7 @@ import uz.oqkabutar.speech.engine.EngineLease
 import uz.oqkabutar.speech.engine.EngineProvider
 import uz.oqkabutar.speech.engine.LeaseSlot
 import uz.oqkabutar.speech.engine.ModelHub
+import uz.oqkabutar.speech.engine.SessionHold
 import uz.oqkabutar.speech.engine.TinyAsrNative
 import uz.oqkabutar.speech.ime.VoiceSetupActivity
 import uz.oqkabutar.speech.live.LiveEditText
@@ -66,6 +67,7 @@ class MainActivity : Activity() {
     /** Bitta jonli yozish. [rec] faqat ModelHub.worker oqimida o'qiladi/yoziladi. */
     private class LiveRun {
         var rec: LiveRecognizer? = null
+        val hold = SessionHold() // yozish tugamaguncha model bo'shatilmaydi (avtomatik yuklash uni yangilashi mumkin)
         var auto = false
         var lease: LeaseSlot.Lease? = null
         var endNote = 0 // to'xtagandan keyin holat qatorida ko'rsatiladigan xabar (0 — yo'q)
@@ -216,6 +218,7 @@ class MainActivity : Activity() {
         //    bo'laklari shu vazifadan KEYIN bajariladi, birinchi so'zlar yo'qolmaydi.
         ModelHub.worker.execute {
             try {
+                r.hold.take()
                 val native = NativeLive(app)
                 r.auto = native.detector != null
                 // Oxirgi til modeli o'chirilgan bo'lishi mumkin — o'rnatilganlaridan birinchisi.
@@ -294,6 +297,8 @@ class MainActivity : Activity() {
                 } catch (e: Exception) {
                     Log.w(TAG, "live_finish failed: ${e.javaClass.simpleName}")
                     rec?.cancel()
+                } finally {
+                    r.hold.release()
                 }
                 main.post { finishUi(r) }
             }
@@ -308,8 +313,12 @@ class MainActivity : Activity() {
         thread(name = "speech-abort") {
             m?.stop()
             ModelHub.worker.execute {
-                r.rec?.cancel()
-                r.rec = null
+                try {
+                    r.rec?.cancel()
+                } finally {
+                    r.rec = null
+                    r.hold.release()
+                }
             }
         }
         finishUi(r)
