@@ -46,6 +46,9 @@ JSON fields are never renamed or removed; clients must ignore unknown fields and
 - Success: `{"ok":true,"text":"...","engine":"stub|tinyasr","audio_ms":1234,"decode_ms":12,"recognize_ms":5,"total_ms":20,"peak_db":-12.5}`
 - Failure: `{"ok":false,"error":"<code>"}` with codes `bad_uri`, `unreadable`, `no_audio_track`, `too_long`,
   `decode_failed`, `engine_not_ready`, `engine_failed`, `busy`.
+- `engine_not_ready` also means that no recognition model is installed (up to 0.2.0 this case returned `ok:true` with a
+  test sentence starting with `[STUB]` and `"engine":"stub"`; clients should treat that as an error). `startStream`
+  answers `no_model` in the same case. `"engine":"stub"` now only comes from debug builds without the native engine.
 
 ## Live session: `startStream`
 - Audio: the caller writes **16 kHz, mono, PCM16 little-endian** into the write end of a pipe and passes the read end

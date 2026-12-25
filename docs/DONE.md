@@ -83,3 +83,12 @@ Signed APK and AAB built by CI, published, served from the site. On an A25 with 
 - There is no foreground service: if Android ends the process in the background, the file in progress starts over at the
   next open; finished files stay.
 - JVM tests only (what is missing, when it may start, progress, cancel, failure). NOT run on a phone.
+
+## Review fixes for the two entries above (2026-12-25, not released)
+- Recording on the app screen now holds the native models (`SessionHold`); the automatic download could free them.
+- A reading that starts while the last client unbinds, or after the service is destroyed, ends with `stopped`/`service`.
+- Broken transfers are `interrupted` (growing pause), disk errors `io`/`no_space`; cancel closes the connection.
+- Two copies of the read-aloud screen no longer disturb each other (`ScreenSlot`, `singleTop`); Play refuses while
+  something is being recorded.
+- Without a recognition model `transcribe` answers `engine_not_ready`, never the stub's test sentence.
+- JVM tests only, no phone run.

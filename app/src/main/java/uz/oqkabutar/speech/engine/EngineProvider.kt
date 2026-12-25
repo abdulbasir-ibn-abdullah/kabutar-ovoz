@@ -3,11 +3,26 @@
 package uz.oqkabutar.speech.engine
 
 import android.content.Context
+import uz.oqkabutar.speech.BuildConfig
 import uz.oqkabutar.speech.model.ModelManager
+
+/** [STUB]ning soxta matni foydalanuvchiga haqiqiy natija bo'lib ko'rinmasin: faqat native qismsiz DEBUG build'da. */
+internal enum class EngineChoice {
+    REAL, STUB, UNAVAILABLE;
+
+    companion object {
+        fun of(hasNative: Boolean, hasPack: Boolean, debug: Boolean): EngineChoice = when {
+            hasNative && hasPack -> REAL
+            !hasNative && debug -> STUB
+            else -> UNAVAILABLE
+        }
+    }
+}
 
 /**
  * Qaysi dvigatel ishlatilishini BITTA joyda hal qiladi (UI ham, Kabutar servisi ham shu yerdan oladi):
- * native kutubxona bor + model o'rnatilgan va yuklandi -> [TinyAsrEngine], aks holda [StubEngine].
+ * native kutubxona bor + model o'rnatilgan va yuklandi -> [TinyAsrEngine]; aks holda "tayyor emas"
+ * (servis `engine_not_ready` qaytaradi). [StubEngine] — faqat native qismsiz debug build'da ([EngineChoice]).
  */
 object EngineProvider {
     @Volatile
@@ -20,10 +35,16 @@ object EngineProvider {
             engine?.let { return it }
             val ctx = context.applicationContext
             val pack = ModelManager.installedPack(ctx)
-            if (pack == null || !TinyAsrNative.available) {
-                // Model yoki native kutubxona yo'q — STUB (matni "[STUB]" bilan boshlanadi, prototip sinovi uchun).
-                return StubEngine().also { engine = it }
+            // Tayyor emas dvigatel keshlanmaydi: model o'rnatilgach keyingi chaqiruv uni topadi.
+            when (EngineChoice.of(TinyAsrNative.available, pack != null, BuildConfig.DEBUG)) {
+                EngineChoice.REAL -> Unit
+                EngineChoice.STUB, EngineChoice.UNAVAILABLE -> {
+                    // DEBUG bu yerda ham aniq yozilgan: R8 soxta dvigatelni release'dan butunlay olib tashlaydi.
+                    if (BuildConfig.DEBUG && !TinyAsrNative.available) return StubEngine().also { engine = it }
+                    return UnavailableEngine("none")
+                }
             }
+            checkNotNull(pack)
             // Model bor, lekin yuklanmadi (buzilgan fayl, xotira) — soxta matn QAYTARILMAYDI: tayyor emas dvigatel,
             // keshlanmaydi (keyingi chaqiruv qayta urinadi). Servis `engine_not_ready` qaytaradi.
             val loaded = TinyAsrEngine.load(ctx, pack)
@@ -38,8 +59,8 @@ object EngineProvider {
         engine?.let { return it.id }
         val pack = ModelManager.installedPack(context.applicationContext)
         return when {
-            pack == null -> "stub"
-            !TinyAsrNative.available -> "stub (native yo'q)"
+            !TinyAsrNative.available -> if (BuildConfig.DEBUG) "stub (native yo'q)" else "none"
+            pack == null -> "none"
             else -> "tinyasr-${pack.id}"
         }
     }
@@ -53,8 +74,8 @@ object EngineProvider {
     }
 }
 
-/** Model o'rnatilgan, lekin yuklanmagan holat: hech qachon matn qaytarmaydi. */
-private class UnavailableEngine(override val id: String) : SpeechEngine {
+/** Model yo'q yoki yuklanmadi: hech qachon matn qaytarmaydi. */
+internal class UnavailableEngine(override val id: String) : SpeechEngine {
     override fun isReady(): Boolean = false
     override fun transcribe(samples: FloatArray, sampleRate: Int, language: String): Transcript =
         throw IllegalStateException("engine_not_ready")

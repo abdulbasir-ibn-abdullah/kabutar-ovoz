@@ -56,7 +56,7 @@ modelini bir marta yuklash uchun.
   matn chiqadi; jonli sessiya pipe orqali. To'liq shartnoma — `docs/PROTOCOL.md`. Har chaqiruv
   sertifikat ruxsat ro'yxati bo'yicha tekshiriladi (`docs/PROTOCOL.md`, "Trust list v1").
 - **Dvigatel:** [TinyASR](https://github.com/dkaraush/tinyasr) (GPL-3.0; `uz` modeli: en, uz-Latn, uz-Latin-Russian,
-  uz-Cyrl). Native kutubxona yig'ilmagan build — **STUB** (doim sinov matni, `[STUB] ...`).
+  uz-Cyrl). Native kutubxona yig'ilmagan build — debug'da **STUB** (doim sinov matni, `[STUB] ...`), release'da `engine_not_ready`.
 - **Model:** o'zbekcha model va ovoz ilova ochilganda o'zi (~98 MB, bekor qilish mumkin), boshqa tillar sozlamalardan; `ModelCatalog.MODEL_BASE_URL` dan bir marta yuklanadi
   (sha256 tekshiruvi): o'zbek paketi ~39 MB (model + VAD + tinylid), rus/ingliz paketi ~33 MB (ixtiyoriy).
   Joylashuv va o'z serveringizda joylash — `docs/MODELS.md`. Zaxira — "Fayldan o'rnatish".
